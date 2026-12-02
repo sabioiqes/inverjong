@@ -132,7 +132,7 @@
 
 <div id="actions"></div>
 <div id="log"></div>
-<p class="note">回転ペア牌は大きい数字が今の読み、小さい数字が裏の読み。ツモった牌と、対局開始直後の手牌は、クリックで読みを無料で変えられる。読み替え（フリップ）で手番を使うときは、牌を選んでから「読み替えて手番を終える」を押す。</p>
+<p class="note">回転ペア牌（2と3、4と7、6と9）の向きは山の中で決まっていて、ツモった牌の向きは変えられません。向きを変えるときは「読み替え」で手番を1つ使います。配られた直後の手牌だけ、クリックで向きを決められます。</p>
 
 <script>
 // === LOGIC START ===
@@ -186,10 +186,12 @@ function extractSets(counts, needed, acc, cb){
     const s = counts.slice(); s[i] -= 3;
     extractSets(s, needed, acc.concat([{color:c, nums:[n,n,n], kind:'triplet', concealed:true}]), cb);
   }
-  const n1 = (n+1)%10, n2 = (n+2)%10;
-  if (counts[c*10+n1] > 0 && counts[c*10+n2] > 0){
-    const s = counts.slice(); s[i]--; s[c*10+n1]--; s[c*10+n2]--;
-    extractSets(s, needed, acc.concat([{color:c, nums:[n,n1,n2], kind:'sequence', concealed:true}]), cb);
+  for (const st of [(n+8)%10, (n+9)%10, n]){
+    const a = st, b = (st+1)%10, d = (st+2)%10;
+    if (counts[c*10+a] > 0 && counts[c*10+b] > 0 && counts[c*10+d] > 0){
+      const s = counts.slice(); s[c*10+a]--; s[c*10+b]--; s[c*10+d]--;
+      extractSets(s, needed, acc.concat([{color:c, nums:[a,b,d], kind:'sequence', concealed:true}]), cb);
+    }
   }
 }
 function evalDecomp(allSets, pair, ctx){
@@ -283,9 +285,11 @@ function shantenOf(counts, openCount){
       if (state[i] >= 3){ s = state.slice(); s[i] -= 3; ans = Math.min(ans, rec(s, m+1, t, p)); }
       if (state[i] >= 2 && p === 0){ s = state.slice(); s[i] -= 2; ans = Math.min(ans, rec(s, m, t, 1)); }
       if (state[i] >= 2){ s = state.slice(); s[i] -= 2; ans = Math.min(ans, rec(s, m, t+1, p)); }
-      const n1 = (n+1)%10, n2 = (n+2)%10;
-      if (state[c*10+n1] > 0 && state[c*10+n2] > 0){ s = state.slice(); s[i]--; s[c*10+n1]--; s[c*10+n2]--; ans = Math.min(ans, rec(s, m+1, t, p)); }
-      for (const d of [1,2]){ const nn = (n+d)%10; if (state[c*10+nn] > 0){ s = state.slice(); s[i]--; s[c*10+nn]--; ans = Math.min(ans, rec(s, m, t+1, p)); } }
+      for (const st of [(n+8)%10, (n+9)%10, n]){
+        const a = st, b = (st+1)%10, d2 = (st+2)%10;
+        if (state[c*10+a] > 0 && state[c*10+b] > 0 && state[c*10+d2] > 0){ s = state.slice(); s[c*10+a]--; s[c*10+b]--; s[c*10+d2]--; ans = Math.min(ans, rec(s, m+1, t, p)); }
+      }
+      for (const d of [1,2,8,9]){ const nn = (n+d)%10; if (state[c*10+nn] > 0){ s = state.slice(); s[i]--; s[c*10+nn]--; ans = Math.min(ans, rec(s, m, t+1, p)); } }
     }
     memo.set(key, ans);
     return ans;
