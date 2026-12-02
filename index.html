@@ -17,6 +17,7 @@
   .tile .sub { font-size: 10px; color: #888; line-height: 1.2; }
   .tile svg.glyph { height: 40px; width: 30px; display: block; }
   .tile.small svg.glyph { height: 28px; width: 21px; }
+  .tile.side svg.glyph { transform: rotate(90deg); }
   .tile .corner { position: absolute; top: 1px; left: 3px; font-size: 9px; font-weight: bold; line-height: 1; }
   .tile.k .corner { color: #111; }
   .tile.b .corner { color: #2255cc; }
@@ -45,6 +46,10 @@
   #log div { margin: 2px 0; }
   .score { font-weight: bold; }
   .note { font-size: 12px; color: var(--hatch-widget-muted, #666); }
+  table.yaku { border-collapse: collapse; margin: 6px 0; font-size: 13px; }
+  table.yaku th, table.yaku td { border: 1px solid var(--hatch-widget-border, #ccc); padding: 4px 8px; text-align: left; }
+  table.yaku th { background: var(--hatch-widget-surface-muted, #eee); }
+  .howto h3 { font-size: 13px; margin: 10px 0 4px; }
 </style>
 </head>
 <body>
@@ -59,19 +64,53 @@
 </div>
 <details>
   <summary>遊び方（はじめての人向け）</summary>
-  <div style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
-    <p>回すと別の数字に読める「アンビグラム数字」の牌で遊ぶ、2人対戦の麻雀風ゲームです。3つの組と雀頭1つ、合計11枚で和了です。</p>
+  <div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
+    <p>回すと別の数字に読める「アンビグラム数字」の牌で遊ぶ、2人対戦の麻雀風ゲームです。3つの組（順子か刻子）と雀頭1つ、合計11枚で和了です。</p>
+    <h3>手番の動き</h3>
     <ul>
       <li>自分の手番では、どちらか1つだけできます。「ツモって1枚切る」か、「手牌の回転ペア牌を1枚読み替える（2と3、4と7、6と9）」。読み替えるとその手番は終わります。</li>
       <li>順子は0から9の輪の上で作ります（890、901も順子です）。1つの組の中は同じ色でそろえます。色は組ごとに違っても構いません。0の牌は青と赤だけです。</li>
-      <li>配られた直後と、ツモった直後の牌は、クリックで読みを自由に変えられます。</li>
-      <li>相手の捨て牌で上がる（ロン）には、先に立直（聴牌宣言）が必要です。宣言は自分の手番の最後に行い、取り消せません。宣言後は、読み替えとポンができなくなります（切る牌は選べます）。聴牌でないのに宣言すると、その局は上がれなくなります。</li>
       <li>鳴きはポンだけです（チーとカンはありません）。</li>
+    </ul>
+    <h3>牌の向き</h3>
+    <ul>
+      <li>回転ペア牌の向きは、山の中ですでに決まっています。ツモった牌の向きは変えられません。変えたければ、読み替えの手番を使ってください。</li>
+      <li>例外は配られた直後だけです。対局開始前に、手牌の向きをクリックで自由に決められます。</li>
+      <li>捨て牌の向きは、ロンではどちらに読んでも構いません（上がる瞬間だけは向きを問いません）。</li>
+    </ul>
+    <h3>立直（聴牌宣言）とロン</h3>
+    <ul>
+      <li>相手の捨て牌で上がる（ロン）には、先に立直が必要です。宣言は自分の手番の最後に行い、取り消せません。宣言したときに切った牌は、字形が横向きで置かれます。</li>
+      <li>宣言後は手牌が固定されます。読み替えもポンもできず、ツモった牌を切るだけになります。待ちが変わることはありません。</li>
+      <li>聴牌でないのに宣言すると、その局は上がれなくなります。</li>
+    </ul>
+    <h3>点数とドラ</h3>
+    <ul>
       <li>点数は役の合計です。ツモ和了は合計点がそのまま自分に加算されます。ロンは合計点が自分に加算され、放銃した人が半分（切り上げ）を失います。</li>
       <li>ドラは、表示牌の「次の数」と同じ色の牌です。回転ペアが表示牌のときは、両方の読みの次の数がドラになります。ドラ1枚につき1点です。</li>
-      <li>主な役： 立直1、一発1、門前1（ポンしていない手のツモのみ）、三暗刻2、無零（ウーリン。0を含まない順子だけの手）2、三色同順2、三色同刻3、小零元2、大零元4、彩一色（青か赤だけ）3、質数（2・3・5・7だけ）3、天地不変（0・1・5・8だけ）4、純正（上記の4種が全部入り）+2、黒一色6、通貫彩一色6。</li>
       <li>切っても聴牌を保てる牌には緑の枠が付きます。局が終わるとCOMの手牌が公開されます。</li>
     </ul>
+    <h3>役</h3>
+    <table class="yaku">
+      <tr><th>役</th><th>点</th><th>条件</th></tr>
+      <tr><td>和了（基本点）</td><td>1</td><td>上がると必ず付く</td></tr>
+      <tr><td>立直</td><td>1</td><td>立直を宣言して上がる</td></tr>
+      <tr><td>一発</td><td>1</td><td>宣言後の最初の巡目で上がる</td></tr>
+      <tr><td>門前</td><td>1</td><td>ポンしていない手でツモ上がり</td></tr>
+      <tr><td>三暗刻</td><td>2</td><td>暗刻が3つ（ロンでそろった刻子は暗刻に数えない）</td></tr>
+      <tr><td>無零（ウーリン）</td><td>2</td><td>順子3つと雀頭だけの手。順子に0を含まず、雀頭も0でない</td></tr>
+      <tr><td>三色同順</td><td>2</td><td>黒・青・赤に同じ数字の順子</td></tr>
+      <tr><td>三色同刻</td><td>3</td><td>黒・青・赤に同じ数字の刻子</td></tr>
+      <tr><td>小零元（ショウリンゲン）</td><td>2</td><td>片方の色の0の刻子と、もう片方の色の0の雀頭</td></tr>
+      <tr><td>大零元（ダイリンゲン）</td><td>4</td><td>青と赤の0の刻子が両方ある</td></tr>
+      <tr><td>彩一色（ツァイイーソー）</td><td>3</td><td>青だけ、または赤だけの手</td></tr>
+      <tr><td>質数（ジースー）</td><td>3</td><td>2・3・5・7だけの手</td></tr>
+      <tr><td>天地不変（テンチープーペン）</td><td>4</td><td>0・1・5・8だけの手</td></tr>
+      <tr><td>純正</td><td>+2</td><td>質数で2・3・5・7の全種、天地不変で0・1・5・8の全種が入っている</td></tr>
+      <tr><td>黒一色（ヘイイーソー）</td><td>6</td><td>黒だけの手</td></tr>
+      <tr><td>通貫彩一色</td><td>6</td><td>青だけ、または赤だけで0から9の全部を使う</td></tr>
+      <tr><td>ドラ</td><td>1（1枚ごと）</td><td>表示牌の次の数で、同じ色の牌</td></tr>
+    </table>
   </div>
 </details>
 
@@ -109,7 +148,7 @@ function rotTypeOf(n){ for (const t in ROT) if (ROT[t].includes(n)) return t; re
 function typeOfNumber(n){ return symTypeOf(n) !== null ? symTypeOf(n) : rotTypeOf(n); }
 
 let tileSeq = 0;
-function makeTile(color, type){ return { id: tileSeq++, color, type, reading: readingsOf(type)[0] }; }
+function makeTile(color, type){ return { id: tileSeq++, color, type, reading: isRot(type) ? readingsOf(type)[Math.floor(Math.random() * 2)] : readingsOf(type)[0] }; }
 function buildWall(){
   const wall = [];
   for (let c = 0; c < 3; c++){
@@ -426,24 +465,14 @@ function comTurn(){
   render();
   if (G.wall.length === 0){ endHandDraw(); return; }
   if (pl.riichi){
-    const t = G.wall.pop();
-    if (isRot(t.type)){
-      const old = t.reading;
-      pl.hand.push(t);
-      const v1 = evaluateHand(pl);
-      t.reading = partnerOf(t.type, old);
-      const v2 = evaluateHand(pl);
-      if (v1 <= v2) t.reading = old;
-    } else pl.hand.push(t);
-    sortHand(pl);
+    const t = G.wall.pop(); pl.hand.push(t); sortHand(pl);
     const win = canTsumo(pl);
     if (win){ endHandWin(C, P, 'tsumo', win); return; }
-    const choice = chooseDiscard(pl);
-    doDiscard(pl, choice.tile);
-    log('COMは' + CNAMES[choice.tile.color] + choice.tile.reading + 'を切った');
+    doDiscard(pl, t);
+    log('COMはツモ切り（' + CNAMES[t.color] + t.reading + '）');
     cleanupIppatsu(pl);
     render();
-    setTimeout(() => resolvePlayerResponse(choice.tile), 500);
+    setTimeout(() => resolvePlayerResponse(t), 500);
     return;
   }
   // flip evaluation
@@ -473,14 +502,7 @@ function comTurn(){
   }
   // draw
   const t = G.wall.pop();
-  if (isRot(t.type)){
-    const old = t.reading;
-    pl.hand.push(t);
-    const v1 = evaluateHand(pl);
-    t.reading = partnerOf(t.type, old);
-    const v2 = evaluateHand(pl);
-    if (v1 <= v2) t.reading = old;
-  } else pl.hand.push(t);
+  pl.hand.push(t);
   sortHand(pl);
   const win = canTsumo(pl);
   if (win){ endHandWin(C, P, 'tsumo', win); return; }
@@ -493,6 +515,7 @@ function comAfterDiscard(tile){
   const pl = G.players[C];
   if (!pl.riichi && handShanten(pl) === 0){
     pl.riichi = true; pl.ippatsu = true; pl.ippatsuFresh = true;
+    tile.sideways = true;
     log('COMが立直を宣言した');
   }
   cleanupIppatsu(pl);
@@ -602,7 +625,6 @@ function playerRiichiDraw(){
   const pl = G.players[P];
   if (G.wall.length === 0){ endHandDraw(); return; }
   const t = G.wall.pop();
-  t.freeSet = true;
   pl.hand.push(t); sortHand(pl);
   G.drawnTile = t;
   G.phase = 'playerRiichiDiscard';
@@ -614,12 +636,11 @@ function showRiichiDrawActions(t){
   const acts = [];
   const win = canTsumo(pl);
   if (win) acts.push({ label: 'ツモ和了（' + win.total + '点）', primary: true, fn: () => endHandWin(P, C, 'tsumo', win) });
-  if (isRot(t.type)) acts.push({ label: 'ツモ牌の読みを変える（今は' + t.reading + '）', fn: playerToggleDrawn });
+  acts.push({ label: 'ツモった牌を切る', primary: !win, fn: () => playerRiichiDiscardTile(t) });
   showActions(acts);
 }
 function playerRiichiDiscardTile(tile){
   const pl = G.players[P];
-  tile.freeSet = false;
   G.drawnTile = null;
   doDiscard(pl, tile);
   log('あなたは' + CNAMES[tile.color] + tile.reading + 'を切った');
@@ -633,7 +654,6 @@ function playerDraw(){
   if (G.wall.length === 0){ endHandDraw(); return; }
   G.freeArrange = false;
   const t = G.wall.pop();
-  t.freeSet = true;
   pl.hand.push(t); sortHand(pl);
   G.drawnTile = t;
   G.phase = 'playerDiscard';
@@ -645,17 +665,8 @@ function showDrawActions(t){
   const acts = [];
   const win = canTsumo(pl);
   if (win) acts.push({ label: 'ツモ和了（' + win.total + '点）', primary: true, fn: () => endHandWin(P, C, 'tsumo', win) });
-  if (isRot(t.type)) acts.push({ label: 'ツモ牌の読みを変える（今は' + t.reading + '）', fn: playerToggleDrawn });
+  acts.push({ label: 'ツモった牌を切る', fn: () => playerDiscardTile(t) });
   showActions(acts);
-}
-function playerToggleDrawn(){
-  const t = G.drawnTile;
-  if (!t || !isRot(t.type)) return;
-  t.reading = partnerOf(t.type, t.reading);
-  sortHand(G.players[P]);
-  render();
-  if (G.phase === 'playerRiichiDiscard') showRiichiDrawActions(t);
-  else showDrawActions(t);
 }
 function playerFlip(){
   const pl = G.players[P];
@@ -670,7 +681,6 @@ function playerFlip(){
 }
 function playerDiscardTile(tile){
   const pl = G.players[P];
-  tile.freeSet = false;
   G.drawnTile = null;
   doDiscard(pl, tile);
   log('あなたは' + CNAMES[tile.color] + tile.reading + 'を切った');
@@ -690,19 +700,20 @@ function declarationStep(discardedTile){
     { label: tenpai ? '立直を宣言する（聴牌）' : '立直を宣言する（聴牌ではない）', warn: !tenpai, fn: () => {
         if (!tenpai){
           showActions([
-            { label: '本当に宣言する（この局は和了放棄になる）', warn: true, fn: () => { doDeclare(false); afterDeclare(discardedTile); } },
+            { label: '本当に宣言する（この局は和了放棄になる）', warn: true, fn: () => { doDeclare(false, discardedTile); afterDeclare(discardedTile); } },
             { label: 'やめる', fn: () => declarationStep(discardedTile) },
           ]);
           return;
         }
-        doDeclare(true); afterDeclare(discardedTile);
+        doDeclare(true, discardedTile); afterDeclare(discardedTile);
       } },
     { label: '宣言しない', fn: () => { hideActions(); afterDeclare(discardedTile); } },
   ]);
 }
-function doDeclare(tenpai){
+function doDeclare(tenpai, discardedTile){
   const pl = G.players[P];
   pl.riichi = true; pl.ippatsu = true; pl.ippatsuFresh = true; pl.dead = !tenpai;
+  if (discardedTile) discardedTile.sideways = true;
   log(tenpai ? 'あなたは立直を宣言した' : 'あなたは聴牌でないのに宣言した（この局は和了できない）');
 }
 function afterDeclare(discardedTile){
@@ -771,9 +782,9 @@ function render(){
   for (const t of C0.hand) ch.appendChild(G.phase === 'over' ? tileEl(t, { small: true }) : backEl());
   renderOpen(document.getElementById('comOpen'), C0);
   const cd = document.getElementById('comDiscards'); cd.innerHTML = '';
-  for (const t of C0.discards) cd.appendChild(tileEl(t, { small: true }));
+  for (const t of C0.discards){ const el = tileEl(t, { small: true }); if (t.sideways) el.classList.add('side'); cd.appendChild(el); }
   const md = document.getElementById('myDiscards'); md.innerHTML = '';
-  for (const t of P0.discards) md.appendChild(tileEl(t, { small: true }));
+  for (const t of P0.discards){ const el = tileEl(t, { small: true }); if (t.sideways) el.classList.add('side'); md.appendChild(el); }
   const mh = document.getElementById('myHand'); mh.innerHTML = '';
   let keepIds = null;
   if (G.phase === 'playerDiscard' || G.phase === 'playerPonDiscard' || G.phase === 'playerRiichiDiscard'){
@@ -794,9 +805,12 @@ function render(){
     } else if (G.freeArrange && isRot(t.type) && G.phase === 'arrange'){
       el.classList.add('clickable');
       el.onclick = () => { t.reading = partnerOf(t.type, t.reading); sortHand(P0); render(); };
-    } else if (G.phase === 'playerDiscard' || G.phase === 'playerRiichiDiscard'){
+    } else if (G.phase === 'playerDiscard'){
       el.classList.add('clickable');
-      el.onclick = () => (G.phase === 'playerRiichiDiscard' ? playerRiichiDiscardTile(t) : playerDiscardTile(t));
+      el.onclick = () => playerDiscardTile(t);
+    } else if (G.phase === 'playerRiichiDiscard' && t === G.drawnTile){
+      el.classList.add('clickable');
+      el.onclick = () => playerRiichiDiscardTile(t);
     } else if (G.phase === 'playerPonDiscard'){
       el.classList.add('clickable');
       el.onclick = () => playerDiscardTile(t);
