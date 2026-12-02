@@ -16,8 +16,15 @@
   .tile .big { font-size: 22px; font-weight: bold; line-height: 1; }
   .tile .sub { font-size: 10px; color: #888; line-height: 1.2; }
   .tile svg.glyph { height: 40px; width: 30px; display: block; }
+  #scoreInfo { font-weight: bold; font-size: 17px; margin: 2px 0 6px; }
+  #myDrawn { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+  #myDrawn .dlabel { font-size: 12px; color: #666; }
+  #myHand, #comHand { flex-wrap: nowrap; }
+  #myHand .tile, #comHand .tile { flex: 1 1 0; min-width: 0; max-width: 46px; height: auto; aspect-ratio: 4 / 5; }
+  #myHand .tile svg.glyph, #comHand .tile svg.glyph { width: 74%; height: auto; }
   .tile.small svg.glyph { height: 28px; width: 21px; }
-  .tile.side svg.glyph { transform: rotate(90deg); }
+  .tile.side { transform: rotate(90deg); margin: 0 4px; }
+  .tile.selected { outline: 3px solid #2255cc; transform: translateY(-5px); }
   .tile .corner { position: absolute; top: 1px; left: 3px; font-size: 9px; font-weight: bold; line-height: 1; }
   .tile.k .corner { color: #111; }
   .tile.b .corner { color: #2255cc; }
@@ -58,10 +65,9 @@
   <span>山：<b id="wallCount">-</b>枚</span>
   <span>ドラ表示牌：<span id="doraInd"></span></span>
   <span>ドラ：<b id="doraList">-</b></span>
-  <span>あなた：<span class="score" id="scoreP">0</span>点</span>
-  <span>COM：<span class="score" id="scoreC">0</span>点</span>
   <span id="turnInfo"></span>
 </div>
+<div id="scoreInfo">あなた：<span class="score" id="scoreP">0</span>点 ／ COM：<span class="score" id="scoreC">0</span>点</div>
 <details>
   <summary>遊び方（はじめての人向け）</summary>
   <div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
@@ -80,9 +86,9 @@
     </ul>
     <h3>立直（聴牌宣言）とロン</h3>
     <ul>
-      <li>相手の捨て牌で上がる（ロン）には、先に立直が必要です。宣言は自分の手番の最後に行い、取り消せません。宣言したときに切った牌は、字形が横向きで置かれます。</li>
+      <li>相手の捨て牌で上がる（ロン）には、先に立直が必要です。宣言は自分の手番の最後に行い、取り消せません。宣言したときに切った牌は、横向きに倒して置かれます。</li>
       <li>宣言後は手牌が固定されます。読み替えもポンもできず、ツモった牌を切るだけになります。待ちが変わることはありません。</li>
-      <li>聴牌でないのに宣言すると、その局は上がれなくなります。</li>
+      <li>立直の確認が出るのは、聴牌しているときだけです。</li>
     </ul>
     <h3>点数とドラ</h3>
     <ul>
@@ -97,6 +103,7 @@
       <tr><td>立直</td><td>1</td><td>立直を宣言して上がる</td></tr>
       <tr><td>一発</td><td>1</td><td>宣言後の最初の巡目で上がる</td></tr>
       <tr><td>門前</td><td>1</td><td>ポンしていない手でツモ上がり</td></tr>
+      <tr><td>一盃口</td><td>1</td><td>同じ色で同じ並びの順子が2つ</td></tr>
       <tr><td>三暗刻</td><td>2</td><td>暗刻が3つ（ロンでそろった刻子は暗刻に数えない）</td></tr>
       <tr><td>無零（ウーリン）</td><td>2</td><td>順子3つと雀頭だけの手。順子に0を含まず、雀頭も0でない</td></tr>
       <tr><td>三色同順</td><td>2</td><td>黒・青・赤に同じ数字の順子</td></tr>
@@ -127,6 +134,7 @@
   <div class="tiles" id="myDiscards"></div>
   <h2 style="margin-top:8px;">あなたの手牌 <span id="myRiichi"></span> <span class="note" id="handInfo"></span></h2>
   <div class="tiles" id="myHand"></div>
+  <div id="myDrawn"></div>
   <div id="myOpen"></div>
 </div>
 
@@ -213,6 +221,8 @@ function evalDecomp(allSets, pair, ctx){
   if (concTriplets === 3) add('三暗刻', 2);
   if (allSets.every(s => s.kind==='sequence' && !s.nums.includes(0)) && pair.number !== 0) add('無零（ウーリン）', 2);
   const seqPat = s => s.nums.slice().sort((a,b)=>a-b).join(',');
+  const seqKeys = allSets.filter(s => s.kind==='sequence').map(s => s.color + ':' + seqPat(s));
+  if (new Set(seqKeys).size < seqKeys.length) add('一盃口', 1);
   if (allSets.every(s => s.kind==='sequence') && seqPat(allSets[0])===seqPat(allSets[1]) && seqPat(allSets[1])===seqPat(allSets[2]) && new Set(allSets.map(s=>s.color)).size===3) add('三色同順', 2);
   if (allSets.every(s => s.kind==='triplet') && allSets[0].nums[0]===allSets[1].nums[0] && allSets[1].nums[0]===allSets[2].nums[0] && new Set(allSets.map(s=>s.color)).size===3) add('三色同刻', 3);
   const zeroTripColors = new Set(allSets.filter(s => s.kind==='triplet' && s.nums[0]===0).map(s => s.color));
@@ -576,8 +586,13 @@ function playerPon(tile, info){
   pl.open.push({ color: tile.color, number: info.number, tiles: info.tiles.concat([tile]) });
   log('あなたはポン（' + CNAMES[tile.color] + info.number + '）');
   G.phase = 'playerPonDiscard';
+  G.selected = null;
   render();
-  showActions([]);
+  showPonDiscardActions();
+}
+function showPonDiscardActions(){
+  const sel = selectedTile();
+  showActions([{ label: sel ? ('選択した牌を切る（' + CNAMES[sel.color] + sel.reading + '）') : '切る牌を選んでください', primary: !!sel, fn: cutSelected }]);
 }
 function resolveComResponse(tile){
   if (G.phase === 'over') return;
@@ -631,6 +646,7 @@ function playerRiichiDraw(){
   const t = G.wall.pop();
   pl.hand.push(t); sortHand(pl);
   G.drawnTile = t;
+  G.selected = t.id;
   G.phase = 'playerRiichiDiscard';
   render();
   showRiichiDrawActions(t);
@@ -640,7 +656,8 @@ function showRiichiDrawActions(t){
   const acts = [];
   const win = canTsumo(pl);
   if (win) acts.push({ label: 'ツモ和了（' + win.total + '点）', primary: true, fn: () => endHandWin(P, C, 'tsumo', win) });
-  acts.push({ label: 'ツモった牌を切る', primary: !win, fn: () => playerRiichiDiscardTile(t) });
+  const sel = selectedTile();
+  acts.push({ label: sel ? ('選択した牌を切る（' + CNAMES[sel.color] + sel.reading + '）') : '切る牌を選んでください', primary: !win, fn: cutSelected });
   showActions(acts);
 }
 function playerRiichiDiscardTile(tile){
@@ -660,6 +677,7 @@ function playerDraw(){
   const t = G.wall.pop();
   pl.hand.push(t); sortHand(pl);
   G.drawnTile = t;
+  G.selected = t.id;
   G.phase = 'playerDiscard';
   render();
   showDrawActions(t);
@@ -669,7 +687,8 @@ function showDrawActions(t){
   const acts = [];
   const win = canTsumo(pl);
   if (win) acts.push({ label: 'ツモ和了（' + win.total + '点）', primary: true, fn: () => endHandWin(P, C, 'tsumo', win) });
-  acts.push({ label: 'ツモった牌を切る', fn: () => playerDiscardTile(t) });
+  const sel = selectedTile();
+  acts.push({ label: sel ? ('選択した牌を切る（' + CNAMES[sel.color] + sel.reading + '）') : '切る牌を選んでください', primary: !win, fn: cutSelected });
   showActions(acts);
 }
 function playerFlip(){
@@ -682,6 +701,22 @@ function playerFlip(){
   log('あなたは読み替え（' + CNAMES[t.color] + 'の牌を' + t.reading + 'に）');
   hideActions();
   declarationStep(null);
+}
+function selectedTile(){
+  return G.players[P].hand.find(x => x.id === G.selected) || null;
+}
+function selectDiscardTile(t){
+  G.selected = t.id;
+  render();
+  if (G.phase === 'playerDiscard') showDrawActions(G.drawnTile);
+  else if (G.phase === 'playerRiichiDiscard') showRiichiDrawActions(G.drawnTile);
+  else if (G.phase === 'playerPonDiscard') showPonDiscardActions();
+}
+function cutSelected(){
+  const t = selectedTile();
+  if (!t){ log('切る牌を選んでください'); return; }
+  if (G.phase === 'playerRiichiDiscard') playerRiichiDiscardTile(t);
+  else playerDiscardTile(t);
 }
 function playerDiscardTile(tile){
   const pl = G.players[P];
@@ -696,21 +731,11 @@ function declarationStep(discardedTile){
   const pl = G.players[P];
   cleanupIppatsu(pl);
   if (pl.riichi){ render(); setTimeout(() => resolveComResponse(discardedTile), 400); return; }
-  if (discardedTile === null && G.phase !== 'playerPonDiscard' && handShanten(pl) !== 0 && false){ /* unreachable guard */ }
+  if (handShanten(pl) !== 0){ hideActions(); afterDeclare(discardedTile); return; }
   G.phase = 'declare';
   render();
-  const tenpai = handShanten(pl) === 0;
   showActions([
-    { label: tenpai ? '立直を宣言する（聴牌）' : '立直を宣言する（聴牌ではない）', warn: !tenpai, fn: () => {
-        if (!tenpai){
-          showActions([
-            { label: '本当に宣言する（この局は和了放棄になる）', warn: true, fn: () => { doDeclare(false, discardedTile); afterDeclare(discardedTile); } },
-            { label: 'やめる', fn: () => declarationStep(discardedTile) },
-          ]);
-          return;
-        }
-        doDeclare(true, discardedTile); afterDeclare(discardedTile);
-      } },
+    { label: '立直を宣言する', primary: true, fn: () => { doDeclare(true, discardedTile); afterDeclare(discardedTile); } },
     { label: '宣言しない', fn: () => { hideActions(); afterDeclare(discardedTile); } },
   ]);
 }
@@ -800,6 +825,7 @@ function render(){
     if (keepIds.size === 0) keepIds = null;
   }
   for (const t of P0.hand){
+    if (t === G.drawnTile && (G.phase === 'playerDiscard' || G.phase === 'playerRiichiDiscard' || G.phase === 'over')) continue;
     const el = tileEl(t, { drawn: G.drawnTile === t });
     if (keepIds && keepIds.has(t.id)) el.classList.add('keep');
     if (G.phase === 'playerChoice' && isRot(t.type)){
@@ -809,17 +835,27 @@ function render(){
     } else if (G.freeArrange && isRot(t.type) && G.phase === 'arrange'){
       el.classList.add('clickable');
       el.onclick = () => { t.reading = partnerOf(t.type, t.reading); sortHand(P0); render(); };
-    } else if (G.phase === 'playerDiscard'){
+    } else if (G.phase === 'playerDiscard' || G.phase === 'playerPonDiscard'){
       el.classList.add('clickable');
-      el.onclick = () => playerDiscardTile(t);
+      if (G.selected === t.id) el.classList.add('selected');
+      el.onclick = () => selectDiscardTile(t);
     } else if (G.phase === 'playerRiichiDiscard' && t === G.drawnTile){
       el.classList.add('clickable');
-      el.onclick = () => playerRiichiDiscardTile(t);
-    } else if (G.phase === 'playerPonDiscard'){
-      el.classList.add('clickable');
-      el.onclick = () => playerDiscardTile(t);
+      if (G.selected === t.id) el.classList.add('selected');
+      el.onclick = () => selectDiscardTile(t);
     }
     mh.appendChild(el);
+  }
+  const dr = document.getElementById('myDrawn'); dr.innerHTML = '';
+  if (G.drawnTile && (G.phase === 'playerDiscard' || G.phase === 'playerRiichiDiscard' || G.phase === 'over') && P0.hand.includes(G.drawnTile)){
+    const lab = document.createElement('span'); lab.className = 'dlabel'; lab.textContent = 'ツモ'; dr.appendChild(lab);
+    const el = tileEl(G.drawnTile, { drawn: true });
+    if (G.phase === 'playerDiscard' || G.phase === 'playerRiichiDiscard'){
+      el.classList.add('clickable');
+      if (G.selected === G.drawnTile.id) el.classList.add('selected');
+      el.onclick = () => selectDiscardTile(G.drawnTile);
+    }
+    dr.appendChild(el);
   }
   renderOpen(document.getElementById('myOpen'), P0);
   const hi = document.getElementById('handInfo');
