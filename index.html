@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>アンビグラム麻雀 プロトタイプ</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: sans-serif; margin: 0; padding: 10px; background: var(--hatch-widget-bg, #f4f1ea); color: var(--hatch-widget-text, #222); }
+  h1 { font-size: 17px; margin: 2px 0 8px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; background: var(--hatch-widget-surface, #fff); border: 1px solid var(--hatch-widget-border, #ccc); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 14px; }
+  .zone { background: var(--hatch-widget-surface, #fff); border: 1px solid var(--hatch-widget-border, #ccc); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+  .zone h2 { font-size: 13px; margin: 0 0 6px; color: var(--hatch-widget-muted, #666); }
+  .tiles { display: flex; flex-wrap: wrap; gap: 4px; min-height: 52px; }
+  .tile { width: 40px; height: 50px; border-radius: 6px; border: 2px solid; background: #fff; color: #111; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: default; position: relative; user-select: none; }
+  .tile .big { font-size: 22px; font-weight: bold; line-height: 1; }
+  .tile .sub { font-size: 10px; color: #888; line-height: 1.2; }
+  .tile svg.glyph { height: 40px; width: 30px; display: block; }
+  .tile.small svg.glyph { height: 28px; width: 21px; }
+  .tile .corner { position: absolute; top: 1px; left: 3px; font-size: 9px; font-weight: bold; line-height: 1; }
+  .tile.k .corner { color: #111; }
+  .tile.b .corner { color: #2255cc; }
+  .tile.r .corner { color: #cc3322; }
+  .tile.k { border-color: #222; }
+  .tile.b { border-color: #2255cc; }
+  .tile.r { border-color: #cc3322; }
+  .tile.b .big { color: #2255cc; }
+  .tile.r .big { color: #cc3322; }
+  .tile.small { width: 30px; height: 38px; }
+  .tile.small .big { font-size: 16px; }
+  .tile.small .sub { display: none; }
+  .tile.back { background: #3a5a40; border-color: #2c4630; }
+  .tile.clickable { cursor: pointer; }
+  .tile.clickable:hover { outline: 3px solid #f0b429; }
+  .tile.drawn { outline: 3px solid #f0b429; }
+  .tile.keep { outline: 3px solid #43a047; }
+  .tile.dora-ind { outline: 3px solid #e07b00; }
+  .openset { display: inline-flex; gap: 2px; margin-right: 10px; padding: 2px; border: 1px dashed var(--hatch-widget-border, #bbb); border-radius: 6px; }
+  button { font-size: 14px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--hatch-widget-border, #999); background: var(--hatch-widget-surface, #fff); color: var(--hatch-widget-text, #222); cursor: pointer; }
+  button.primary { background: #2255cc; color: #fff; border-color: #2255cc; }
+  button.warn { background: #cc3322; color: #fff; border-color: #cc3322; }
+  button:disabled { opacity: .45; cursor: default; }
+  #actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  #log { font-size: 13px; max-height: 130px; overflow-y: auto; background: var(--hatch-widget-surface-muted, #eee); border-radius: 8px; padding: 6px 10px; }
+  #log div { margin: 2px 0; }
+  .score { font-weight: bold; }
+  .note { font-size: 12px; color: var(--hatch-widget-muted, #666); }
+</style>
+</head>
+<body>
+<h1>アンビグラム麻雀 プロトタイプ（2人対戦・対COM）</h1>
+<div class="bar">
+  <span>山：<b id="wallCount">-</b>枚</span>
+  <span>ドラ表示牌：<span id="doraInd"></span></span>
+  <span>ドラ：<b id="doraList">-</b></span>
+  <span>あなた：<span class="score" id="scoreP">0</span>点</span>
+  <span>COM：<span class="score" id="scoreC">0</span>点</span>
+  <span id="turnInfo"></span>
+</div>
+<details>
+  <summary>遊び方（はじめての人向け）</summary>
+  <div style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
+    <p>回すと別の数字に読める「アンビグラム数字」の牌で遊ぶ、2人対戦の麻雀風ゲームです。3つの組と雀頭1つ、合計11枚で和了です。</p>
+    <ul>
+      <li>自分の手番では、どちらか1つだけできます。「ツモって1枚切る」か、「手牌の回転ペア牌を1枚読み替える（2と3、4と7、6と9）」。読み替えるとその手番は終わります。</li>
+      <li>順子は0から9の輪の上で作ります（890、901も順子です）。1つの組の中は同じ色でそろえます。色は組ごとに違っても構いません。0の牌は青と赤だけです。</li>
+      <li>配られた直後と、ツモった直後の牌は、クリックで読みを自由に変えられます。</li>
+      <li>相手の捨て牌で上がる（ロン）には、先に立直（聴牌宣言）が必要です。宣言は自分の手番の最後に行い、取り消せません。宣言後は、読み替えとポンができなくなります（切る牌は選べます）。聴牌でないのに宣言すると、その局は上がれなくなります。</li>
+      <li>鳴きはポンだけです（チーとカンはありません）。</li>
+      <li>点数は役の合計です。ツモ和了は合計点がそのまま自分に加算されます。ロンは合計点が自分に加算され、放銃した人が半分（切り上げ）を失います。</li>
+      <li>ドラは、表示牌の「次の数」と同じ色の牌です。回転ペアが表示牌のときは、両方の読みの次の数がドラになります。ドラ1枚につき1点です。</li>
+      <li>主な役： 立直1、一発1、門前1（ポンしていない手のツモのみ）、三暗刻2、無零（ウーリン。0を含まない順子だけの手）2、三色同順2、三色同刻3、小零元2、大零元4、彩一色（青か赤だけ）3、質数（2・3・5・7だけ）3、天地不変（0・1・5・8だけ）4、純正（上記の4種が全部入り）+2、黒一色6、通貫彩一色6。</li>
+      <li>切っても聴牌を保てる牌には緑の枠が付きます。局が終わるとCOMの手牌が公開されます。</li>
+    </ul>
+  </div>
+</details>
+
+<div class="zone">
+  <h2>COMの手牌 <span id="comRiichi"></span></h2>
+  <div class="tiles" id="comHand"></div>
+  <div id="comOpen"></div>
+  <h2 style="margin-top:8px;">COMの捨て牌</h2>
+  <div class="tiles" id="comDiscards"></div>
+</div>
+
+<div class="zone">
+  <h2>あなたの捨て牌</h2>
+  <div class="tiles" id="myDiscards"></div>
+  <h2 style="margin-top:8px;">あなたの手牌 <span id="myRiichi"></span> <span class="note" id="handInfo"></span></h2>
+  <div class="tiles" id="myHand"></div>
+  <div id="myOpen"></div>
+</div>
+
+<div id="actions"></div>
+<div id="log"></div>
+<p class="note">回転ペア牌は大きい数字が今の読み、小さい数字が裏の読み。ツモった牌と、対局開始直後の手牌は、クリックで読みを無料で変えられる。読み替え（フリップ）で手番を使うときは、牌を選んでから「読み替えて手番を終える」を押す。</p>
+
+<script>
+// === LOGIC START ===
+const ROT = { '23': [2,3], '47': [4,7], '69': [6,9] };
+const SYM = { '0':0, '1':1, '5':5, '8':8 };
+const CNAMES = ['黒','青','赤'];
+const CCLASS = ['k','b','r'];
+function readingsOf(type){ return ROT[type] ? ROT[type].slice() : [SYM[type]]; }
+function isRot(type){ return !!ROT[type]; }
+function partnerOf(type, reading){ const r = readingsOf(type); return r[0]===reading ? r[1] : r[0]; }
+function symTypeOf(n){ for (const t in SYM) if (SYM[t]===n) return t; return null; }
+function rotTypeOf(n){ for (const t in ROT) if (ROT[t].includes(n)) return t; return null; }
+function typeOfNumber(n){ return symTypeOf(n) !== null ? symTypeOf(n) : rotTypeOf(n); }
+
+let tileSeq = 0;
+function makeTile(color, type){ return { id: tileSeq++, color, type, reading: readingsOf(type)[0] }; }
+function buildWall(){
+  const wall = [];
+  for (let c = 0; c < 3; c++){
+    for (const t of ['1','5','8','23','47','69']) for (let i=0;i<4;i++) wall.push(makeTile(c,t));
+    if (c !== 0) for (let i=0;i<4;i++) wall.push(makeTile(c,'0'));
+  }
+  for (let i = wall.length-1; i > 0; i--){ const j = Math.floor(Math.random()*(i+1)); [wall[i],wall[j]] = [wall[j],wall[i]]; }
+  return wall;
+}
+function countsOf(tiles){
+  const counts = new Array(30).fill(0);
+  for (const t of tiles) counts[t.color*10 + t.reading]++;
+  return counts;
+}
+// decompose closed counts into (needed) sets + pair. returns [{sets:[{color,nums,kind,concealed}], pair:{color,number}}]
+function decompose(counts, needed){
+  const results = [];
+  for (let slot = 0; slot < 30; slot++){
+    if (counts[slot] < 2) continue;
+    const c = Math.floor(slot/10), n = slot % 10;
+    if (c === 0 && n === 0) continue;
+    const rest = counts.slice(); rest[slot] -= 2;
+    extractSets(rest, needed, [], (sets) => {
+      if (sets) results.push({ sets, pair: { color: c, number: n } });
+    });
+  }
+  return results;
+}
+function extractSets(counts, needed, acc, cb){
+  const i = counts.findIndex(v => v > 0);
+  if (i === -1){ cb(acc.length === needed ? acc : null); return; }
+  if (acc.length >= needed){ cb(null); return; }
+  const c = Math.floor(i/10), n = i % 10;
+  if (counts[i] >= 3){
+    const s = counts.slice(); s[i] -= 3;
+    extractSets(s, needed, acc.concat([{color:c, nums:[n,n,n], kind:'triplet', concealed:true}]), cb);
+  }
+  const n1 = (n+1)%10, n2 = (n+2)%10;
+  if (counts[c*10+n1] > 0 && counts[c*10+n2] > 0){
+    const s = counts.slice(); s[i]--; s[c*10+n1]--; s[c*10+n2]--;
+    extractSets(s, needed, acc.concat([{color:c, nums:[n,n1,n2], kind:'sequence', concealed:true}]), cb);
+  }
+}
+function evalDecomp(allSets, pair, ctx){
+  // ctx: {winType, riichi, ippatsu, closedHand (bool: no open sets), doraSet:Set}
+  const items = [];
+  let pts = 0;
+  const add = (name, p) => { items.push([name, p]); pts += p; };
+  add('和了', 1);
+  if (ctx.riichi) add('立直', 1);
+  if (ctx.ippatsu) add('一発', 1);
+  if (ctx.winType === 'tsumo' && ctx.closedHand) add('門前', 1);
+  const readings = [];
+  for (const s of allSets) for (const n of s.nums) readings.push([s.color, n]);
+  readings.push([pair.color, pair.number]);
+  let dora = 0;
+  for (const [c,n] of readings) if (ctx.doraSet.has(c+':'+n)) dora++;
+  if (dora > 0) add('ドラ', dora);
+  const concTriplets = allSets.filter(s => s.kind==='triplet' && s.concealed).length;
+  if (concTriplets === 3) add('三暗刻', 2);
+  if (allSets.every(s => s.kind==='sequence' && !s.nums.includes(0)) && pair.number !== 0) add('無零（ウーリン）', 2);
+  const seqPat = s => s.nums.slice().sort((a,b)=>a-b).join(',');
+  if (allSets.every(s => s.kind==='sequence') && seqPat(allSets[0])===seqPat(allSets[1]) && seqPat(allSets[1])===seqPat(allSets[2]) && new Set(allSets.map(s=>s.color)).size===3) add('三色同順', 2);
+  if (allSets.every(s => s.kind==='triplet') && allSets[0].nums[0]===allSets[1].nums[0] && allSets[1].nums[0]===allSets[2].nums[0] && new Set(allSets.map(s=>s.color)).size===3) add('三色同刻', 3);
+  const zeroTripColors = new Set(allSets.filter(s => s.kind==='triplet' && s.nums[0]===0).map(s => s.color));
+  if (zeroTripColors.size === 2) add('大零元（ダイリンゲン）', 4);
+  else if (zeroTripColors.size === 1 && pair.number === 0 && (pair.color===1 || pair.color===2) && !zeroTripColors.has(pair.color)) add('小零元（ショウリンゲン）', 2);
+  const allColors = new Set(readings.map(([c]) => c));
+  const allNums = readings.map(([,n]) => n);
+  if (allColors.size === 1){
+    const only = [...allColors][0];
+    if (only === 0) add('黒一色（ヘイイーソー）', 6);
+    else {
+      add('彩一色（ツァイイーソー）', 3);
+      if ([0,1,2,3,4,5,6,7,8,9].every(n => allNums.includes(n))) add('通貫', 3);
+    }
+  }
+  if (allNums.every(n => [0,1,5,8].includes(n))){
+    add('天地不変（テンチープーペン）', 4);
+    if ([0,1,5,8].every(n => allNums.includes(n))) add('純正', 2);
+  }
+  if (allNums.every(n => [2,3,5,7].includes(n))){
+    add('質数（ジースー）', 3);
+    if ([2,3,5,7].every(n => allNums.includes(n))) add('純正', 2);
+  }
+  return { total: pts, items };
+}
+// hand: {closedTiles, openSets:[{color,number}], } ; winTile for ron (not in closedTiles), its reading is tried per reading
+function scoreHand(closedTiles, openSets, winTile, winType, riichi, ippatsu, doraSet){
+  const openAsSets = openSets.map(s => ({ color: s.color, nums: [s.number,s.number,s.number], kind:'triplet', concealed:false }));
+  const needed = 3 - openSets.length;
+  const closedHand = openSets.length === 0;
+  const candidates = [];
+  if (winTile && winType === 'ron'){
+    for (const r of readingsOf(winTile.type)) candidates.push({ tile: {...winTile, reading: r}, ronReading: r });
+  } else {
+    candidates.push({ tile: null, ronReading: null });
+  }
+  let best = null;
+  for (const cand of candidates){
+    const tiles = cand.tile ? closedTiles.concat([cand.tile]) : closedTiles.slice();
+    const counts = countsOf(tiles);
+    for (const dec of decompose(counts, needed)){
+      const sets = dec.sets.map(s => ({...s}));
+      if (winType === 'ron' && cand.tile){
+        const t = sets.find(s => s.kind==='triplet' && s.color===cand.tile.color && s.nums[0]===cand.ronReading);
+        if (t) t.concealed = false;
+      }
+      const res = evalDecomp(openAsSets.concat(sets), dec.pair, { winType, riichi, ippatsu, closedHand, doraSet });
+      if (!best || res.total > best.total) best = res;
+    }
+  }
+  return best;
+}
+// shanten: counts array(30) of closed tiles, openCount sets already fixed
+function shantenOf(counts, openCount){
+  const needed = 3 - openCount;
+  const memo = new Map();
+  function rec(state, m, t, p){
+    const key = state.join('') + '|' + m + ',' + t + ',' + p;
+    if (memo.has(key)) return memo.get(key);
+    const i = state.findIndex(v => v > 0);
+    let ans;
+    if (i === -1){
+      const te = t - Math.max(0, m + t - needed);
+      ans = 2*needed - 2*m - te - p;
+    } else {
+      const c = Math.floor(i/10), n = i % 10;
+      ans = 99;
+      let s = state.slice(); s[i]--;
+      ans = Math.min(ans, rec(s, m, t, p));
+      if (state[i] >= 3){ s = state.slice(); s[i] -= 3; ans = Math.min(ans, rec(s, m+1, t, p)); }
+      if (state[i] >= 2 && p === 0){ s = state.slice(); s[i] -= 2; ans = Math.min(ans, rec(s, m, t, 1)); }
+      if (state[i] >= 2){ s = state.slice(); s[i] -= 2; ans = Math.min(ans, rec(s, m, t+1, p)); }
+      const n1 = (n+1)%10, n2 = (n+2)%10;
+      if (state[c*10+n1] > 0 && state[c*10+n2] > 0){ s = state.slice(); s[i]--; s[c*10+n1]--; s[c*10+n2]--; ans = Math.min(ans, rec(s, m+1, t, p)); }
+      for (const d of [1,2]){ const nn = (n+d)%10; if (state[c*10+nn] > 0){ s = state.slice(); s[i]--; s[c*10+nn]--; ans = Math.min(ans, rec(s, m, t+1, p)); } }
+    }
+    memo.set(key, ans);
+    return ans;
+  }
+  return rec(counts.slice(), 0, 0, 0);
+}
+function remainingFor(color, number, visibleType){
+  const t = typeOfNumber(number);
+  return 4 - (visibleType[color + ':' + t] || 0);
+}
+function ukeireOf(counts, openCount, visibleType){
+  const base = shantenOf(counts, openCount);
+  let total = 0; const eff = [];
+  for (let c = 0; c < 3; c++){
+    const types = c === 0 ? ['1','5','8','23','47','69'] : ['0','1','5','8','23','47','69'];
+    for (const t of types){
+      const rem = 4 - (visibleType[c + ':' + t] || 0);
+      if (rem <= 0) continue;
+      let helps = false;
+      for (const n of readingsOf(t)){
+        const c2 = counts.slice(); c2[c*10+n]++;
+        if (shantenOf(c2, openCount) < base){ helps = true; eff.push([c, n]); }
+      }
+      if (helps) total += rem;
+    }
+  }
+  return { total, eff };
+}
+// === LOGIC END ===
+</script>
+<script>
+// === GAME START ===
+const P = 0, C = 1;
+let G = null;
+function newPlayer(){ return { hand: [], open: [], discards: [], riichi: false, dead: false, ippatsu: false, ippatsuFresh: false, score: 0 }; }
+function visibleTypeCounts(){
+  const v = {};
+  const add = t => { const k = t.color + ':' + t.type; v[k] = (v[k]||0) + 1; };
+  for (const pl of [G.players[P], G.players[C]]){
+    for (const t of pl.hand) add(t);
+    for (const t of pl.discards) add(t);
+    for (const s of pl.open) for (const t of s.tiles) add(t);
+  }
+  if (G.indicator) add(G.indicator);
+  return v;
+}
+function doraSetOf(){
+  const set = new Set();
+  if (!G.indicator) return set;
+  for (const r of readingsOf(G.indicator.type)) set.add(G.indicator.color + ':' + ((r+1)%10));
+  return set;
+}
+function log(msg){
+  const el = document.getElementById('log');
+  const d = document.createElement('div'); d.textContent = msg;
+  el.prepend(d);
+}
+function startHand(){
+  const keepP = G ? G.players[P].score : 0, keepC = G ? G.players[C].score : 0;
+  const dealer = G ? 1 - G.dealer : P;
+  G = { wall: buildWall(), indicator: null, players: [newPlayer(), newPlayer()], dealer, turn: dealer, phase: 'arrange', drawnTile: null, freeArrange: true, handNo: (G ? G.handNo + 1 : 1) };
+  G.players[P].score = keepP; G.players[C].score = keepC;
+  G.indicator = G.wall.pop();
+  for (let i = 0; i < 10; i++){ G.players[P].hand.push(G.wall.pop()); G.players[C].hand.push(G.wall.pop()); }
+  comArrange();
+  log('第' + G.handNo + '局開始。親は' + (dealer === P ? 'あなた' : 'COM') + '。ドラ表示牌は' + CNAMES[G.indicator.color] + 'の' + readingsOf(G.indicator.type).join('・'));
+  G.phase = 'arrange';
+  render();
+  showActions([{ label: '手牌の向きを確定して開始', primary: true, fn: () => {
+    G.freeArrange = false;
+    hideActions();
+    if (G.turn === C) setTimeout(comTurn, 500);
+    else playerTurnStart();
+  } }]);
+}
+function sortHand(pl){
+  pl.hand.sort((a,b) => a.color - b.color || a.reading - b.reading || a.type.localeCompare(b.type));
+}
+function comArrange(){
+  const pl = G.players[C];
+  for (const t of pl.hand){
+    if (!isRot(t.type)) continue;
+    const cur = evaluateHand(pl);
+    const now = t.reading; t.reading = partnerOf(t.type, now);
+    const alt = evaluateHand(pl);
+    if (alt < cur) { /* keep flipped */ } else t.reading = now;
+  }
+  sortHand(pl);
+}
+// returns comparable value: lower is better (shanten*1000 - ukeire)
+function evaluateHand(pl){
+  const counts = countsOf(pl.hand);
+  const vis = visibleTypeCounts();
+  const sh = shantenOf(counts, pl.open.length);
+  const uk = ukeireOf(counts, pl.open.length, vis).total;
+  return sh * 1000 - uk;
+}
+function handShanten(pl){ return shantenOf(countsOf(pl.hand), pl.open.length); }
+function canRon(pl, tile){
+  if (!pl.riichi || pl.dead) return null;
+  return scoreHand(pl.hand, pl.open, tile, 'ron', pl.riichi, pl.ippatsu, doraSetOf());
+}
+function canTsumo(pl){
+  if (pl.dead) return null;
+  return scoreHand(pl.hand, pl.open, null, 'tsumo', pl.riichi, pl.ippatsu, doraSetOf());
+}
+function ponInfo(pl, tile){
+  if (pl.riichi) return null;
+  for (const r of readingsOf(tile.type)){
+    const have = pl.hand.filter(t => t.color === tile.color && t.reading === r);
+    if (have.length >= 2) return { number: r, tiles: have.slice(0,2) };
+  }
+  return null;
+}
+function endHandWin(winner, loser, winType, result){
+  const total = result.total;
+  let payMsg;
+  if (winType === 'tsumo'){
+    G.players[winner].score += total;
+    payMsg = 'ツモ和了：' + total + '点がそのまま加算';
+  } else {
+    G.players[winner].score += total;
+    const loss = Math.ceil(total / 2);
+    G.players[loser].score -= loss;
+    payMsg = '栄和：上がり +' + total + '点、放銃者 -' + loss + '点（半分・切り上げ）';
+  }
+  G.phase = 'over';
+  sortHand(G.players[C]);
+  log((winner === P ? 'あなた' : 'COM') + 'の和了！ ' + result.items.map(([n,p]) => n + ' ' + p).join('、') + ' ＝ ' + total + '点。' + payMsg);
+  render();
+  showActions([{ label: '次の局へ', primary: true, fn: () => startHand() }]);
+}
+function endHandDraw(){
+  G.phase = 'over';
+  sortHand(G.players[C]);
+  log('山が枯れたので流局。点数の移動はなし（仮）。');
+  render();
+  showActions([{ label: '次の局へ', primary: true, fn: () => startHand() }]);
+}
+// === GAME END ===
+</script>
+<script>
+// === FLOW START ===
+function cleanupIppatsu(pl){
+  if (!pl.riichi) return;
+  if (pl.ippatsuFresh){ pl.ippatsuFresh = false; }
+  else pl.ippatsu = false;
+}
+function chooseDiscard(pl){
+  const vis = visibleTypeCounts();
+  const dora = doraSetOf();
+  let best = null;
+  const seen = new Set();
+  for (const t of pl.hand){
+    const key = t.color + ':' + t.reading + ':' + t.type;
+    if (seen.has(key)) continue; seen.add(key);
+    const rest = pl.hand.filter(x => x !== t);
+    const counts = countsOf(rest);
+    const sh = shantenOf(counts, pl.open.length);
+    const uk = ukeireOf(counts, pl.open.length, vis).total;
+    const doraPenalty = dora.has(t.color + ':' + t.reading) ? 6 : 0;
+    const value = -sh * 10000 + uk * 10 - doraPenalty;
+    if (!best || value > best.value) best = { tile: t, value, sh, uk };
+  }
+  return best;
+}
+function removeFromHand(pl, tile){ pl.hand.splice(pl.hand.indexOf(tile), 1); }
+function doDiscard(pl, tile){
+  removeFromHand(pl, tile);
+  pl.discards.push(tile);
+  sortHand(pl);
+}
+function comTurn(){
+  if (G.phase === 'over') return;
+  const pl = G.players[C];
+  G.phase = 'com';
+  render();
+  if (G.wall.length === 0){ endHandDraw(); return; }
+  if (pl.riichi){
+    const t = G.wall.pop();
+    if (isRot(t.type)){
+      const old = t.reading;
+      pl.hand.push(t);
+      const v1 = evaluateHand(pl);
+      t.reading = partnerOf(t.type, old);
+      const v2 = evaluateHand(pl);
+      if (v1 <= v2) t.reading = old;
+    } else pl.hand.push(t);
+    sortHand(pl);
+    const win = canTsumo(pl);
+    if (win){ endHandWin(C, P, 'tsumo', win); return; }
+    const choice = chooseDiscard(pl);
+    doDiscard(pl, choice.tile);
+    log('COMは' + CNAMES[choice.tile.color] + choice.tile.reading + 'を切った');
+    cleanupIppatsu(pl);
+    render();
+    setTimeout(() => resolvePlayerResponse(choice.tile), 500);
+    return;
+  }
+  // flip evaluation
+  const curSh = handShanten(pl);
+  if (curSh > 0){
+    const vis = visibleTypeCounts();
+    const curUk = ukeireOf(countsOf(pl.hand), pl.open.length, vis).total;
+    let bestFlip = null;
+    for (const t of pl.hand){
+      if (!isRot(t.type)) continue;
+      const old = t.reading; t.reading = partnerOf(t.type, old);
+      const counts = countsOf(pl.hand);
+      const sh = shantenOf(counts, pl.open.length);
+      const uk = ukeireOf(counts, pl.open.length, vis).total;
+      t.reading = old;
+      const gain = (curSh - sh) * 1000 + (uk - curUk);
+      if (!bestFlip || gain > bestFlip.gain) bestFlip = { tile: t, gain, sh, uk };
+    }
+    if (bestFlip && (bestFlip.gain >= 1000 || bestFlip.gain >= 10)){
+      const t = bestFlip.tile;
+      t.reading = partnerOf(t.type, t.reading);
+      sortHand(pl);
+      log('COMは読み替え（' + CNAMES[t.color] + 'の牌を' + t.reading + 'に）');
+      comEndOfTurn();
+      return;
+    }
+  }
+  // draw
+  const t = G.wall.pop();
+  if (isRot(t.type)){
+    const old = t.reading;
+    pl.hand.push(t);
+    const v1 = evaluateHand(pl);
+    t.reading = partnerOf(t.type, old);
+    const v2 = evaluateHand(pl);
+    if (v1 <= v2) t.reading = old;
+  } else pl.hand.push(t);
+  sortHand(pl);
+  const win = canTsumo(pl);
+  if (win){ endHandWin(C, P, 'tsumo', win); return; }
+  const choice = chooseDiscard(pl);
+  doDiscard(pl, choice.tile);
+  log('COMは' + CNAMES[choice.tile.color] + choice.tile.reading + 'を切った');
+  comAfterDiscard(choice.tile);
+}
+function comAfterDiscard(tile){
+  const pl = G.players[C];
+  if (!pl.riichi && handShanten(pl) === 0){
+    pl.riichi = true; pl.ippatsu = true; pl.ippatsuFresh = true;
+    log('COMが立直を宣言した');
+  }
+  cleanupIppatsu(pl);
+  render();
+  setTimeout(() => resolvePlayerResponse(tile), 500);
+}
+function comEndOfTurn(){
+  const pl = G.players[C];
+  if (!pl.riichi && handShanten(pl) === 0){
+    pl.riichi = true; pl.ippatsu = true; pl.ippatsuFresh = true;
+    log('COMが立直を宣言した');
+  }
+  cleanupIppatsu(pl);
+  render();
+  G.turn = P;
+  setTimeout(playerTurnStart, 500);
+}
+function resolvePlayerResponse(tile){
+  if (G.phase === 'over') return;
+  const pl = G.players[P];
+  const ron = canRon(pl, tile);
+  if (ron){
+    G.phase = 'prompt';
+    render();
+    showActions([
+      { label: 'ロン（' + ron.total + '点）', primary: true, fn: () => endHandWin(P, C, 'ron', ron) },
+      { label: '見送る', fn: () => { hideActions(); ponPrompt(tile); } },
+    ]);
+    return;
+  }
+  ponPrompt(tile);
+}
+function ponPrompt(tile){
+  if (G.phase === 'over') return;
+  const pl = G.players[P];
+  const info = ponInfo(pl, tile);
+  if (info){
+    G.phase = 'prompt';
+    render();
+    showActions([
+      { label: 'ポンする（' + CNAMES[tile.color] + info.number + '）', primary: true, fn: () => playerPon(tile, info) },
+      { label: 'ポンしない', fn: () => { hideActions(); G.turn = P; playerTurnStart(); } },
+    ]);
+    return;
+  }
+  G.turn = P;
+  playerTurnStart();
+}
+function playerPon(tile, info){
+  const pl = G.players[P];
+  const com = G.players[C];
+  com.discards.splice(com.discards.indexOf(tile), 1);
+  for (const t of info.tiles) removeFromHand(pl, t);
+  pl.open.push({ color: tile.color, number: info.number, tiles: info.tiles.concat([tile]) });
+  log('あなたはポン（' + CNAMES[tile.color] + info.number + '）');
+  G.phase = 'playerPonDiscard';
+  render();
+  showActions([]);
+}
+function resolveComResponse(tile){
+  if (G.phase === 'over') return;
+  const com = G.players[C];
+  const ron = canRon(com, tile);
+  if (ron){ endHandWin(C, P, 'ron', ron); return; }
+  const info = ponInfo(com, tile);
+  if (info){
+    const curSh = handShanten(com);
+    const saved = com.hand.slice();
+    for (const t of info.tiles) removeFromHand(com, t);
+    com.open.push({ color: tile.color, number: info.number, tiles: info.tiles.concat([tile]) });
+    const choice = chooseDiscard(com);
+    const postSh = choice ? choice.sh : 99;
+    if (postSh < curSh){
+      G.players[P].discards.splice(G.players[P].discards.indexOf(tile), 1);
+      doDiscard(com, choice.tile);
+      log('COMはポン（' + CNAMES[tile.color] + info.number + '）して' + CNAMES[choice.tile.color] + choice.tile.reading + 'を切った');
+      render();
+      setTimeout(() => resolvePlayerResponse(choice.tile), 500);
+      return;
+    } else {
+      com.open.pop();
+      com.hand = saved;
+    }
+  }
+  G.turn = C;
+  setTimeout(comTurn, 600);
+}
+function playerTurnStart(){
+  if (G.phase === 'over') return;
+  const pl = G.players[P];
+  if (G.wall.length === 0){ endHandDraw(); return; }
+  if (pl.riichi){
+    G.phase = 'playerRiichi';
+    render();
+    showActions([{ label: 'ツモる', primary: true, fn: playerRiichiDraw }]);
+    return;
+  }
+  G.phase = 'playerChoice';
+  G.selected = null;
+  render();
+  showActions([
+    { label: 'ツモる', primary: true, fn: playerDraw },
+    { label: '読み替えて手番を終える', fn: playerFlip },
+  ]);
+}
+function playerRiichiDraw(){
+  const pl = G.players[P];
+  if (G.wall.length === 0){ endHandDraw(); return; }
+  const t = G.wall.pop();
+  t.freeSet = true;
+  pl.hand.push(t); sortHand(pl);
+  G.drawnTile = t;
+  G.phase = 'playerRiichiDiscard';
+  render();
+  showRiichiDrawActions(t);
+}
+function showRiichiDrawActions(t){
+  const pl = G.players[P];
+  const acts = [];
+  const win = canTsumo(pl);
+  if (win) acts.push({ label: 'ツモ和了（' + win.total + '点）', primary: true, fn: () => endHandWin(P, C, 'tsumo', win) });
+  if (isRot(t.type)) acts.push({ label: 'ツモ牌の読みを変える（今は' + t.reading + '）', fn: playerToggleDrawn });
+  showActions(acts);
+}
+function playerRiichiDiscardTile(tile){
+  const pl = G.players[P];
+  tile.freeSet = false;
+  G.drawnTile = null;
+  doDiscard(pl, tile);
+  log('あなたは' + CNAMES[tile.color] + tile.reading + 'を切った');
+  cleanupIppatsu(pl);
+  hideActions();
+  render();
+  setTimeout(() => resolveComResponse(tile), 500);
+}
+function playerDraw(){
+  const pl = G.players[P];
+  if (G.wall.length === 0){ endHandDraw(); return; }
+  G.freeArrange = false;
+  const t = G.wall.pop();
+  t.freeSet = true;
+  pl.hand.push(t); sortHand(pl);
+  G.drawnTile = t;
+  G.phase = 'playerDiscard';
+  render();
+  showDrawActions(t);
+}
+function showDrawActions(t){
+  const pl = G.players[P];
+  const acts = [];
+  const win = canTsumo(pl);
+  if (win) acts.push({ label: 'ツモ和了（' + win.total + '点）', primary: true, fn: () => endHandWin(P, C, 'tsumo', win) });
+  if (isRot(t.type)) acts.push({ label: 'ツモ牌の読みを変える（今は' + t.reading + '）', fn: playerToggleDrawn });
+  showActions(acts);
+}
+function playerToggleDrawn(){
+  const t = G.drawnTile;
+  if (!t || !isRot(t.type)) return;
+  t.reading = partnerOf(t.type, t.reading);
+  sortHand(G.players[P]);
+  render();
+  if (G.phase === 'playerRiichiDiscard') showRiichiDrawActions(t);
+  else showDrawActions(t);
+}
+function playerFlip(){
+  const pl = G.players[P];
+  const t = pl.hand.find(x => x.id === G.selected);
+  if (!t || !isRot(t.type)){ log('読み替える回転ペア牌をクリックで選んでください'); return; }
+  G.freeArrange = false;
+  t.reading = partnerOf(t.type, t.reading);
+  sortHand(pl);
+  log('あなたは読み替え（' + CNAMES[t.color] + 'の牌を' + t.reading + 'に）');
+  hideActions();
+  declarationStep(null);
+}
+function playerDiscardTile(tile){
+  const pl = G.players[P];
+  tile.freeSet = false;
+  G.drawnTile = null;
+  doDiscard(pl, tile);
+  log('あなたは' + CNAMES[tile.color] + tile.reading + 'を切った');
+  hideActions();
+  render();
+  declarationStep(tile);
+}
+function declarationStep(discardedTile){
+  const pl = G.players[P];
+  cleanupIppatsu(pl);
+  if (pl.riichi){ render(); setTimeout(() => resolveComResponse(discardedTile), 400); return; }
+  if (discardedTile === null && G.phase !== 'playerPonDiscard' && handShanten(pl) !== 0 && false){ /* unreachable guard */ }
+  G.phase = 'declare';
+  render();
+  const tenpai = handShanten(pl) === 0;
+  showActions([
+    { label: tenpai ? '立直を宣言する（聴牌）' : '立直を宣言する（聴牌ではない）', warn: !tenpai, fn: () => {
+        if (!tenpai){
+          showActions([
+            { label: '本当に宣言する（この局は和了放棄になる）', warn: true, fn: () => { doDeclare(false); afterDeclare(discardedTile); } },
+            { label: 'やめる', fn: () => declarationStep(discardedTile) },
+          ]);
+          return;
+        }
+        doDeclare(true); afterDeclare(discardedTile);
+      } },
+    { label: '宣言しない', fn: () => { hideActions(); afterDeclare(discardedTile); } },
+  ]);
+}
+function doDeclare(tenpai){
+  const pl = G.players[P];
+  pl.riichi = true; pl.ippatsu = true; pl.ippatsuFresh = true; pl.dead = !tenpai;
+  log(tenpai ? 'あなたは立直を宣言した' : 'あなたは聴牌でないのに宣言した（この局は和了できない）');
+}
+function afterDeclare(discardedTile){
+  render();
+  if (discardedTile) setTimeout(() => resolveComResponse(discardedTile), 400);
+  else { G.turn = C; setTimeout(comTurn, 500); }
+}
+// === FLOW END ===
+</script>
+<script>
+// === UI START ===
+const GLYPHS = {"0": ["M -37 -35.199 A 40 40 0 0 1 40 -20", "M -40 20 A 40 40 0 0 0 37 35.199", "M 40 -20 L 40 20", "M -40 -20 L -40 20", "M 34.641 -40 L -34.641 40"], "1": ["M 10 -60 L -10 60"], "5": ["M -40.0 -60.0 L -39.0 -53.2 L -38.0 -47.5 L -37.0 -42.7 L -36.0 -38.6 L -35.0 -35.0 L -34.0 -31.9 L -33.0 -29.1 L -32.0 -26.7 L -31.0 -24.5 L -30.0 -22.5 L -29.0 -20.7 L -28.0 -19.1 L -27.0 -17.6 L -26.0 -16.2 L -25.0 -15.0 L -24.0 -13.8 L -23.0 -12.8 L -22.0 -11.8 L -21.0 -10.9 L -20.0 -10.0 L -19.0 -9.2 L -18.0 -8.4 L -17.0 -7.7 L -16.0 -7.1 L -15.0 -6.4 L -14.0 -5.8 L -13.0 -5.3 L -12.0 -4.7 L -11.0 -4.2 L -10.0 -3.8 L -9.0 -3.3 L -8.0 -2.9 L -7.0 -2.4 L -6.0 -2.0 L -5.0 -1.7 L -4.0 -1.3 L -3.0 -1.0 L -2.0 -0.6 L -1.0 -0.3 L 0.0 -0.0", "M 0.0 -0.0 L 1.0 0.3 L 2.0 0.6 L 3.0 1.0 L 4.0 1.3 L 5.0 1.7 L 6.0 2.0 L 7.0 2.4 L 8.0 2.9 L 9.0 3.3 L 10.0 3.8 L 11.0 4.2 L 12.0 4.7 L 13.0 5.3 L 14.0 5.8 L 15.0 6.4 L 16.0 7.1 L 17.0 7.7 L 18.0 8.4 L 19.0 9.2 L 20.0 10.0 L 21.0 10.9 L 22.0 11.8 L 23.0 12.8 L 24.0 13.8 L 25.0 15.0 L 26.0 16.2 L 27.0 17.6 L 28.0 19.1 L 29.0 20.7 L 30.0 22.5 L 31.0 24.5 L 32.0 26.7 L 33.0 29.1 L 34.0 31.9 L 35.0 35.0 L 36.0 38.6 L 37.0 42.7 L 38.0 47.5 L 39.0 53.2 L 40.0 60.0", "M -25 -60 L 40 -60", "M -40 60 L 25 60"], "8": ["M -40.0 60.0 L -39.0 56.5 L -38.0 53.3 L -37.0 50.4 L -36.0 47.7 L -35.0 45.1 L -34.0 42.8 L -33.0 40.6 L -32.0 38.5 L -31.0 36.5 L -30.0 34.6 L -29.0 32.9 L -28.0 31.2 L -27.0 29.6 L -26.0 28.1 L -25.0 26.6 L -24.0 25.2 L -23.0 23.8 L -22.0 22.5 L -21.0 21.2 L -20.0 20.0 L -19.0 18.8 L -18.0 17.7 L -17.0 16.5 L -16.0 15.4 L -15.0 14.3 L -14.0 13.3 L -13.0 12.3 L -12.0 11.3 L -11.0 10.3 L -10.0 9.3 L -9.0 8.3 L -8.0 7.4 L -7.0 6.4 L -6.0 5.5 L -5.0 4.6 L -4.0 3.6 L -3.0 2.7 L -2.0 1.8 L -1.0 0.9 L 0.0 -0.0 L 1.0 -0.9 L 2.0 -1.8 L 3.0 -2.7 L 4.0 -3.6 L 5.0 -4.6 L 6.0 -5.5 L 7.0 -6.4 L 8.0 -7.4 L 9.0 -8.3 L 10.0 -9.3 L 11.0 -10.3 L 12.0 -11.3 L 13.0 -12.3 L 14.0 -13.3 L 15.0 -14.3 L 16.0 -15.4 L 17.0 -16.5 L 18.0 -17.7 L 19.0 -18.8 L 20.0 -20.0 L 21.0 -21.2 L 22.0 -22.5 L 23.0 -23.8 L 24.0 -25.2 L 25.0 -26.6 L 26.0 -28.1 L 27.0 -29.6 L 28.0 -31.2 L 29.0 -32.9 L 30.0 -34.6 L 31.0 -36.5 L 32.0 -38.5 L 33.0 -40.6 L 34.0 -42.8 L 35.0 -45.1 L 36.0 -47.7 L 37.0 -50.4 L 38.0 -53.3 L 39.0 -56.5 L 40.0 -60.0", "M -10 -60 L 24 -60", "M -24 60 L 10 60", "M -40 -30 A 30 30 0 0 1 -10 -60", "M -40 -30 A 30 30 0 0 0 -10 0", "M 10 0 A 30 30 0 0 1 40 30", "M 10 60 A 30 30 0 0 0 40 30"], "23": ["M -40 -20 A 40 40 0 0 1 40 -20", "M -40 -20 A 40 40 0 0 0 -28.284 8.284", "M 20 0 L -40 60", "M 40 60 L -40 60"], "47": ["M -40 40 Q -10 5 20 -60", "M -20 40 L 40 40", "M 40 0 L 40 60"], "69": ["M -40 20 A 40 40 0 0 0 40 20", "M -10 -11.623 A 35 35 0 0 1 40 20", "M -33 5.288 Q -11.5 -38.142 10 -60"]};
+const GLYPH_BASE = {'0':0,'1':1,'5':5,'8':8,'23':2,'47':4,'69':6};
+const SUIT_HEX = {0:'#111111',1:'#2255cc',2:'#cc3322'};
+function tileEl(t, opts){
+  opts = opts || {};
+  const d = document.createElement('div');
+  d.className = 'tile ' + CCLASS[t.color] + (opts.small ? ' small' : '');
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', '-50 -70 100 140');
+  svg.classList.add('glyph');
+  const g = document.createElementNS(svgNS, 'g');
+  g.setAttribute('fill', 'none');
+  g.setAttribute('stroke', SUIT_HEX[t.color]);
+  g.setAttribute('stroke-width', '6');
+  g.setAttribute('stroke-linecap', 'round');
+  if (GLYPH_BASE[t.type] !== t.reading) g.setAttribute('transform', 'rotate(180)');
+  for (const dstr of GLYPHS[t.type]){
+    const p = document.createElementNS(svgNS, 'path');
+    p.setAttribute('d', dstr);
+    g.appendChild(p);
+  }
+  svg.appendChild(g);
+  d.appendChild(svg);
+  if (opts.drawn) d.classList.add('drawn');
+  return d;
+}
+function backEl(){
+  const d = document.createElement('div');
+  d.className = 'tile back small';
+  return d;
+}
+function renderOpen(el, pl){
+  el.innerHTML = '';
+  for (const s of pl.open){
+    const wrap = document.createElement('span'); wrap.className = 'openset';
+    for (const t of s.tiles) wrap.appendChild(tileEl(t, { small: true }));
+    el.appendChild(wrap);
+  }
+}
+function render(){
+  if (!G) return;
+  const P0 = G.players[P], C0 = G.players[C];
+  document.getElementById('wallCount').textContent = G.wall.length;
+  const ind = document.getElementById('doraInd'); ind.innerHTML = '';
+  if (G.indicator) ind.appendChild(tileEl(G.indicator, { small: true }));
+  const ds = doraSetOf();
+  document.getElementById('doraList').textContent = [...ds].map(k => { const [c,n] = k.split(':'); return CNAMES[c] + n; }).join('、') || '-';
+  document.getElementById('scoreP').textContent = P0.score;
+  document.getElementById('scoreC').textContent = C0.score;
+  document.getElementById('turnInfo').textContent = G.phase === 'over' ? '局終了' : (G.turn === P ? 'あなたの番' : 'COMの番');
+  document.getElementById('comRiichi').textContent = C0.riichi ? '【立直】' : '';
+  document.getElementById('myRiichi').textContent = P0.riichi ? '【立直】' : '';
+  const ch = document.getElementById('comHand'); ch.innerHTML = '';
+  for (const t of C0.hand) ch.appendChild(G.phase === 'over' ? tileEl(t, { small: true }) : backEl());
+  renderOpen(document.getElementById('comOpen'), C0);
+  const cd = document.getElementById('comDiscards'); cd.innerHTML = '';
+  for (const t of C0.discards) cd.appendChild(tileEl(t, { small: true }));
+  const md = document.getElementById('myDiscards'); md.innerHTML = '';
+  for (const t of P0.discards) md.appendChild(tileEl(t, { small: true }));
+  const mh = document.getElementById('myHand'); mh.innerHTML = '';
+  let keepIds = null;
+  if (G.phase === 'playerDiscard' || G.phase === 'playerPonDiscard' || G.phase === 'playerRiichiDiscard'){
+    keepIds = new Set();
+    for (const t of P0.hand){
+      const rest = P0.hand.filter(x => x !== t);
+      if (shantenOf(countsOf(rest), P0.open.length) === 0) keepIds.add(t.id);
+    }
+    if (keepIds.size === 0) keepIds = null;
+  }
+  for (const t of P0.hand){
+    const el = tileEl(t, { drawn: G.drawnTile === t });
+    if (keepIds && keepIds.has(t.id)) el.classList.add('keep');
+    if (G.phase === 'playerChoice' && isRot(t.type)){
+      el.classList.add('clickable');
+      if (G.selected === t.id) el.classList.add('drawn');
+      el.onclick = () => { G.selected = t.id; render(); };
+    } else if (G.freeArrange && isRot(t.type) && G.phase === 'arrange'){
+      el.classList.add('clickable');
+      el.onclick = () => { t.reading = partnerOf(t.type, t.reading); sortHand(P0); render(); };
+    } else if (G.phase === 'playerDiscard' || G.phase === 'playerRiichiDiscard'){
+      el.classList.add('clickable');
+      el.onclick = () => (G.phase === 'playerRiichiDiscard' ? playerRiichiDiscardTile(t) : playerDiscardTile(t));
+    } else if (G.phase === 'playerPonDiscard'){
+      el.classList.add('clickable');
+      el.onclick = () => playerDiscardTile(t);
+    }
+    mh.appendChild(el);
+  }
+  renderOpen(document.getElementById('myOpen'), P0);
+  const hi = document.getElementById('handInfo');
+  if (G.phase !== 'over'){
+    let handForInfo = P0.hand;
+    if (G.phase === 'playerRiichiDiscard' && G.drawnTile) handForInfo = P0.hand.filter(x => x !== G.drawnTile);
+    const counts = countsOf(handForInfo);
+    const sh = shantenOf(counts, P0.open.length);
+    const ukr = ukeireOf(counts, P0.open.length, visibleTypeCounts());
+    let txt = '向聴：' + sh + ' 受け入れ：' + ukr.total + '枚';
+    if (P0.riichi && sh === 0 && ukr.eff.length){
+      txt += ' 待ち：' + ukr.eff.map(([c,n]) => CNAMES[c] + n).join('・') + '（残り' + ukr.total + '枚）';
+    }
+    if (keepIds) txt += '（緑枠は切っても聴牌を保てる牌）';
+    if (P0.dead) txt += '（誤宣言のため和了不可）';
+    hi.textContent = txt;
+  } else hi.textContent = '';
+}
+function showActions(list){
+  const el = document.getElementById('actions');
+  el.innerHTML = '';
+  for (const a of list){
+    const b = document.createElement('button');
+    b.textContent = a.label;
+    if (a.primary) b.className = 'primary';
+    if (a.warn) b.className = 'warn';
+    b.onclick = a.fn;
+    el.appendChild(b);
+  }
+}
+function hideActions(){ document.getElementById('actions').innerHTML = ''; }
+// === UI END ===
+startHand();
+</script>
+</body>
+</html>
