@@ -60,7 +60,7 @@
 </style>
 </head>
 <body>
-<h1>アンビグラム麻雀 プロトタイプ（2人対戦・対COM）</h1>
+<h1>アンビグラム麻雀 プロトタイプ v0.5.0（2人対戦・対COM）</h1>
 <div class="bar">
   <span>山：<b id="wallCount">-</b>枚</span>
   <span>ドラ表示牌：<span id="doraInd"></span></span>
@@ -93,6 +93,7 @@
     <h3>点数とドラ</h3>
     <ul>
       <li>点数は役の合計です。ツモ和了は合計点がそのまま自分に加算されます。ロンは合計点が自分に加算され、放銃した人が半分（切り上げ）を失います。</li>
+      <li>対戦は4局で1周です。リザルト画面で「このままもう1周！」を選ぶと、得点を引き継いで8局まで続けられます。</li>
       <li>ドラは、表示牌の「次の数」と同じ色の牌です。回転ペアが表示牌のときは、両方の読みの次の数がドラになります。ドラ1枚につき1点です。</li>
       <li>切っても聴牌を保てる牌には緑の枠が付きます。局が終わるとCOMの手牌が公開されます。</li>
     </ul>
@@ -101,6 +102,7 @@
       <tr><th>役</th><th>点</th><th>条件</th></tr>
       <tr><td>和了（基本点）</td><td>1</td><td>上がると必ず付く</td></tr>
       <tr><td>立直</td><td>1</td><td>立直を宣言して上がる</td></tr>
+      <tr><td>ダブル立直</td><td>2</td><td>自分の最初の手番で立直を宣言する（ポンした局は除く）。立直とは重ならない</td></tr>
       <tr><td>一発</td><td>1</td><td>宣言後の最初の巡目で上がる</td></tr>
       <tr><td>門前</td><td>1</td><td>ポンしていない手でツモ上がり</td></tr>
       <tr><td>一盃口</td><td>1</td><td>同じ色で同じ並びの順子が2つ</td></tr>
@@ -113,7 +115,8 @@
       <tr><td>彩一色（ツァイイーソー）</td><td>3</td><td>青だけ、または赤だけの手</td></tr>
       <tr><td>質数（ジースー）</td><td>3</td><td>2・3・5・7だけの手</td></tr>
       <tr><td>天地不変（テンチープーペン）</td><td>4</td><td>0・1・5・8だけの手</td></tr>
-      <tr><td>純正</td><td>+2</td><td>質数で2・3・5・7の全種、天地不変で0・1・5・8の全種が入っている</td></tr>
+      <tr><td>純正質数</td><td>5</td><td>質数の手に2・3・5・7の全種が入っている</td></tr>
+      <tr><td>純正天地不変</td><td>6</td><td>天地不変の手に0・1・5・8の全種が入っている</td></tr>
       <tr><td>黒一色（ヘイイーソー）</td><td>6</td><td>黒だけの手</td></tr>
       <tr><td>通貫彩一色</td><td>6</td><td>青だけ、または赤だけで0から9の全部を使う</td></tr>
       <tr><td>ドラ</td><td>1（1枚ごと）</td><td>表示牌の次の数で、同じ色の牌</td></tr>
@@ -208,7 +211,7 @@ function evalDecomp(allSets, pair, ctx){
   let pts = 0;
   const add = (name, p) => { items.push([name, p]); pts += p; };
   add('和了', 1);
-  if (ctx.riichi) add('立直', 1);
+  if (ctx.riichi) add(ctx.daburi ? 'ダブル立直' : '立直', ctx.daburi ? 2 : 1);
   if (ctx.ippatsu) add('一発', 1);
   if (ctx.winType === 'tsumo' && ctx.closedHand) add('門前', 1);
   const readings = [];
@@ -249,7 +252,7 @@ function evalDecomp(allSets, pair, ctx){
   return { total: pts, items };
 }
 // hand: {closedTiles, openSets:[{color,number}], } ; winTile for ron (not in closedTiles), its reading is tried per reading
-function scoreHand(closedTiles, openSets, winTile, winType, riichi, ippatsu, doraSet){
+function scoreHand(closedTiles, openSets, winTile, winType, riichi, ippatsu, doraSet, daburi){
   const openAsSets = openSets.map(s => ({ color: s.color, nums: [s.number,s.number,s.number], kind:'triplet', concealed:false }));
   const needed = 3 - openSets.length;
   const closedHand = openSets.length === 0;
@@ -269,7 +272,7 @@ function scoreHand(closedTiles, openSets, winTile, winType, riichi, ippatsu, dor
         const t = sets.find(s => s.kind==='triplet' && s.color===cand.tile.color && s.nums[0]===cand.ronReading);
         if (t) t.concealed = false;
       }
-      const res = evalDecomp(openAsSets.concat(sets), dec.pair, { winType, riichi, ippatsu, closedHand, doraSet });
+      const res = evalDecomp(openAsSets.concat(sets), dec.pair, { winType, riichi, ippatsu, closedHand, doraSet, daburi });
       if (!best || res.total > best.total) best = res;
     }
   }
@@ -334,12 +337,12 @@ function ukeireOf(counts, openCount, visibleType){
 // === GAME START ===
 const P = 0, C = 1;
 let G = null;
-function newPlayer(){ return { hand: [], open: [], discards: [], riichi: false, dead: false, ippatsu: false, ippatsuFresh: false, score: 0 }; }
-function visibleTypeCounts(){
+function newPlayer(){ return { hand: [], open: [], discards: [], riichi: false, dead: false, ippatsu: false, ippatsuFresh: false, score: 0, daburi: false, turnsTaken: 0 }; }
+function visibleTypeCounts(viewer){
   const v = {};
   const add = t => { const k = t.color + ':' + t.type; v[k] = (v[k]||0) + 1; };
+  for (const t of viewer.hand) add(t);
   for (const pl of [G.players[P], G.players[C]]){
-    for (const t of pl.hand) add(t);
     for (const t of pl.discards) add(t);
     for (const s of pl.open) for (const t of s.tiles) add(t);
   }
@@ -364,6 +367,8 @@ function startHand(){
   G.players[P].score = keepP; G.players[C].score = keepC;
   G.indicator = G.wall.pop();
   for (let i = 0; i < 10; i++){ G.players[P].hand.push(G.wall.pop()); G.players[C].hand.push(G.wall.pop()); }
+  sortHand(G.players[P]);
+  sortHand(G.players[C]);
   comArrange();
   log('第' + G.handNo + '局開始。親は' + (dealer === P ? 'あなた' : 'COM') + '。ドラ表示牌は' + CNAMES[G.indicator.color] + 'の' + readingsOf(G.indicator.type).join('・'));
   G.phase = 'arrange';
@@ -392,7 +397,7 @@ function comArrange(){
 // returns comparable value: lower is better (shanten*1000 - ukeire)
 function evaluateHand(pl){
   const counts = countsOf(pl.hand);
-  const vis = visibleTypeCounts();
+  const vis = visibleTypeCounts(pl);
   const sh = shantenOf(counts, pl.open.length);
   const uk = ukeireOf(counts, pl.open.length, vis).total;
   return sh * 1000 - uk;
@@ -400,11 +405,11 @@ function evaluateHand(pl){
 function handShanten(pl){ return shantenOf(countsOf(pl.hand), pl.open.length); }
 function canRon(pl, tile){
   if (!pl.riichi || pl.dead) return null;
-  return scoreHand(pl.hand, pl.open, tile, 'ron', pl.riichi, pl.ippatsu, doraSetOf());
+  return scoreHand(pl.hand, pl.open, tile, 'ron', pl.riichi, pl.ippatsu, doraSetOf(), pl.daburi);
 }
 function canTsumo(pl){
   if (pl.dead) return null;
-  return scoreHand(pl.hand, pl.open, null, 'tsumo', pl.riichi, pl.ippatsu, doraSetOf());
+  return scoreHand(pl.hand, pl.open, null, 'tsumo', pl.riichi, pl.ippatsu, doraSetOf(), pl.daburi);
 }
 function ponInfo(pl, tile){
   if (pl.riichi) return null;
@@ -430,14 +435,38 @@ function endHandWin(winner, loser, winType, result){
   sortHand(G.players[C]);
   log((winner === P ? 'あなた' : 'COM') + 'の和了！ ' + result.items.map(([n,p]) => n + ' ' + p).join('、') + ' ＝ ' + total + '点。' + payMsg);
   render();
-  showActions([{ label: '次の局へ', primary: true, fn: () => startHand() }]);
+  afterHand();
 }
 function endHandDraw(){
   G.phase = 'over';
   sortHand(G.players[C]);
   log('山が枯れたので流局。点数の移動はなし（仮）。');
   render();
-  showActions([{ label: '次の局へ', primary: true, fn: () => startHand() }]);
+  afterHand();
+}
+function afterHand(){
+  if (G.handNo === 4 || G.handNo === 8){
+    const sP = G.players[P].score, sC = G.players[C].score;
+    const verdict = sP > sC ? 'あなたの勝ち！' : (sC > sP ? 'COMの勝ち' : '引き分け');
+    log('―― ' + (G.handNo === 4 ? '1周目' : '最終') + 'リザルト ―― あなた ' + sP + '点 / COM ' + sC + '点。' + verdict);
+    if (G.handNo === 4){
+      showActions([
+        { label: 'このままもう1周！', primary: true, fn: () => startHand() },
+        { label: '最初から', fn: () => startMatch() },
+      ]);
+    } else {
+      showActions([{ label: '最初から', primary: true, fn: () => startMatch() }]);
+    }
+  } else {
+    showActions([{ label: '次の局へ', primary: true, fn: () => startHand() }]);
+  }
+}
+function startMatch(){
+  G.players[P].score = 0;
+  G.players[C].score = 0;
+  G.handNo = 0;
+  G.dealer = C;
+  startHand();
 }
 // === GAME END ===
 </script>
@@ -449,7 +478,7 @@ function cleanupIppatsu(pl){
   else pl.ippatsu = false;
 }
 function chooseDiscard(pl){
-  const vis = visibleTypeCounts();
+  const vis = visibleTypeCounts(pl);
   const dora = doraSetOf();
   let best = null;
   const seen = new Set();
@@ -492,7 +521,7 @@ function comTurn(){
   // flip evaluation
   const curSh = handShanten(pl);
   if (curSh > 0){
-    const vis = visibleTypeCounts();
+    const vis = visibleTypeCounts(pl);
     const curUk = ukeireOf(countsOf(pl.hand), pl.open.length, vis).total;
     let bestFlip = null;
     for (const t of pl.hand){
@@ -529,9 +558,11 @@ function comAfterDiscard(tile){
   const pl = G.players[C];
   if (!pl.riichi && handShanten(pl) === 0){
     pl.riichi = true; pl.ippatsu = true; pl.ippatsuFresh = true;
+    pl.daburi = pl.turnsTaken === 0 && pl.open.length === 0;
     tile.sideways = true;
-    log('COMが立直を宣言した');
+    log('COMが' + (pl.daburi ? 'ダブル立直' : '立直') + 'を宣言した');
   }
+  pl.turnsTaken++;
   cleanupIppatsu(pl);
   render();
   setTimeout(() => resolvePlayerResponse(tile), 500);
@@ -540,8 +571,10 @@ function comEndOfTurn(){
   const pl = G.players[C];
   if (!pl.riichi && handShanten(pl) === 0){
     pl.riichi = true; pl.ippatsu = true; pl.ippatsuFresh = true;
-    log('COMが立直を宣言した');
+    pl.daburi = pl.turnsTaken === 0 && pl.open.length === 0;
+    log('COMが' + (pl.daburi ? 'ダブル立直' : '立直') + 'を宣言した');
   }
+  pl.turnsTaken++;
   cleanupIppatsu(pl);
   render();
   G.turn = P;
@@ -731,19 +764,22 @@ function declarationStep(discardedTile){
   const pl = G.players[P];
   cleanupIppatsu(pl);
   if (pl.riichi){ render(); setTimeout(() => resolveComResponse(discardedTile), 400); return; }
+  const daburi = pl.turnsTaken === 0 && pl.open.length === 0;
+  pl.turnsTaken++;
   if (handShanten(pl) !== 0){ hideActions(); afterDeclare(discardedTile); return; }
   G.phase = 'declare';
   render();
   showActions([
-    { label: '立直を宣言する', primary: true, fn: () => { doDeclare(true, discardedTile); afterDeclare(discardedTile); } },
+    { label: daburi ? 'ダブル立直を宣言する' : '立直を宣言する', primary: true, fn: () => { doDeclare(true, discardedTile, daburi); afterDeclare(discardedTile); } },
     { label: '宣言しない', fn: () => { hideActions(); afterDeclare(discardedTile); } },
   ]);
 }
-function doDeclare(tenpai, discardedTile){
+function doDeclare(tenpai, discardedTile, daburi){
   const pl = G.players[P];
   pl.riichi = true; pl.ippatsu = true; pl.ippatsuFresh = true; pl.dead = !tenpai;
+  pl.daburi = !!daburi;
   if (discardedTile) discardedTile.sideways = true;
-  log(tenpai ? 'あなたは立直を宣言した' : 'あなたは聴牌でないのに宣言した（この局は和了できない）');
+  log(tenpai ? ('あなたは' + (daburi ? 'ダブル立直' : '立直') + 'を宣言した') : 'あなたは聴牌でないのに宣言した（この局は和了できない）');
 }
 function afterDeclare(discardedTile){
   render();
@@ -864,7 +900,7 @@ function render(){
     if (G.phase === 'playerRiichiDiscard' && G.drawnTile) handForInfo = P0.hand.filter(x => x !== G.drawnTile);
     const counts = countsOf(handForInfo);
     const sh = shantenOf(counts, P0.open.length);
-    const ukr = ukeireOf(counts, P0.open.length, visibleTypeCounts());
+    const ukr = ukeireOf(counts, P0.open.length, visibleTypeCounts(P0));
     let txt = '向聴：' + sh + ' 受け入れ：' + ukr.total + '枚';
     if (P0.riichi && sh === 0 && ukr.eff.length){
       txt += ' 待ち：' + ukr.eff.map(([c,n]) => CNAMES[c] + n).join('・') + '（残り' + ukr.total + '枚）';
