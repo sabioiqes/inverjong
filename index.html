@@ -60,7 +60,7 @@
 </style>
 </head>
 <body>
-<h1>アンビグラム麻雀 プロトタイプ v0.7.1（2人対戦・対COM）</h1>
+<h1>アンビグラム麻雀 プロトタイプ v0.7.2（2人対戦・対COM）</h1>
 <div class="bar">
   <span>山：<b id="wallCount">-</b>枚</span>
   <span>ドラ表示牌：<span id="doraInd"></span></span>
@@ -81,7 +81,7 @@
     </ul>
     <h3>牌の向き</h3>
     <ul>
-      <li>回転ペア牌の向きは、山の中ですでに決まっています。ツモった牌の向きは変えられません。変えたければ、読み替えの手番を使ってください。</li>
+      <li>回転ペア牌の向きは、山の中ですでに決まっています。ツモった牌の向きは変えられません。変えたければ、読み替えの手番を使ってください。ただし和了牌だけは例外で、ツモ上がりの牌は裏返しの読みでも和了できます。立直の後も同じです（立直後は読み替えができないため）。</li>
       <li>例外は配られた直後だけです。対局開始前に、手牌の向きをクリックで自由に決められます。</li>
       <li>捨て牌の向きは、ロンではどちらに読んでも構いません（上がる瞬間だけは向きを問いません）。</li>
     </ul>
@@ -333,9 +333,17 @@ function ukeireOf(counts, openCount, visibleType){
         if (shantenOf(c2, openCount) < base){ helpful.push(n); eff.push([c, n]); }
       }
       if (!helpful.length) continue;
-      // A rotation tile in the wall has a fixed orientation: if only one of its
+            // A rotation tile in the wall has a fixed orientation: if only one of its
       // two readings helps, only about half of the remaining copies can be used.
-      if (isRot(t) && helpful.length === 1) total += rem / 2;
+      // Exception: at tenpai the winning tile may be read either way, so both
+      // readings complete and all remaining copies count.
+      if (isRot(t) && helpful.length === 1){
+        if (base === 0){
+          total += rem;
+          const partner = partnerOf(t, helpful[0]);
+          if (!eff.some(([c2, n2]) => c2 === c && n2 === partner)) eff.push([c, partner]);
+        } else total += rem / 2;
+      }
       else total += rem;
     }
   }
@@ -657,9 +665,16 @@ function canRon(pl, tile){
   if (!pl.riichi || pl.dead) return null;
   return scoreHand(pl.hand, pl.open, tile, 'ron', pl.riichi, pl.ippatsu, doraSetOf(), pl.daburi);
 }
-function canTsumo(pl){
+function canTsumo(pl, drawnTile){
   if (pl.dead) return null;
-  return scoreHand(pl.hand, pl.open, null, 'tsumo', pl.riichi, pl.ippatsu, doraSetOf(), pl.daburi);
+  const base = scoreHand(pl.hand, pl.open, null, 'tsumo', pl.riichi, pl.ippatsu, doraSetOf(), pl.daburi);
+  if (drawnTile && isRot(drawnTile.type) && pl.hand.includes(drawnTile)){
+    const old = drawnTile.reading; drawnTile.reading = partnerOf(drawnTile.type, old);
+    const flipped = scoreHand(pl.hand, pl.open, null, 'tsumo', pl.riichi, pl.ippatsu, doraSetOf(), pl.daburi);
+    drawnTile.reading = old;
+    if (flipped && (!base || flipped.total > base.total)){ flipped.flippedWin = true; return flipped; }
+  }
+  return base;
 }
 function ponInfo(pl, tile){
   if (pl.riichi) return null;
@@ -716,7 +731,7 @@ function endHandWin(winner, loser, winType, result){
   G.lastWin = { winner, allTriplets: hasAllTripletDecomp(cc, wpl.open.length), total };
   G.phase = 'over';
   sortHand(G.players[C]);
-  log((winner === P ? 'あなた' : 'COM') + 'の和了！ ' + result.items.map(([n,p]) => n + ' ' + p).join('、') + ' ＝ ' + total + '点。' + payMsg);
+  log((winner === P ? 'あなた' : 'COM') + 'の和了！ ' + result.items.map(([n,p]) => n + ' ' + p).join('、') + ' ＝ '  + total + '点。' + (result.flippedWin ? '（ツモ牌は裏返しの読みで和了）' : '') + payMsg);
   render();
   afterHand();
 }
@@ -798,7 +813,7 @@ function comTurnSpeed(){
   if (G.wall.length === 0){ endHandDraw(); return; }
   if (pl.riichi){
     const t = G.wall.pop(); pl.hand.push(t); sortHand(pl);
-    const win = canTsumo(pl);
+    const win = canTsumo(pl, t);
     if (win){ endHandWin(C, P, 'tsumo', win); return; }
     doDiscard(pl, t);
     log('COMはツモ切り（' + CNAMES[t.color] + t.reading + '）');
@@ -836,7 +851,7 @@ function comTurnSpeed(){
   const t = G.wall.pop();
   pl.hand.push(t);
   sortHand(pl);
-  const win = canTsumo(pl);
+  const win = canTsumo(pl, t);
   if (win){ endHandWin(C, P, 'tsumo', win); return; }
   const choice = chooseDiscard(pl);
   const pick = comPickDiscard(pl, choice.tile, visibleTypeCounts(pl));
@@ -953,9 +968,9 @@ const EMO_SVG = {
   neutral: '<svg viewBox="0 0 48 48" width="24" height="24" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#dcdcdc" stroke="#111" stroke-width="2"/><circle cx="18" cy="21" r="3" fill="#111"/><circle cx="30" cy="21" r="3" fill="#111"/><line x1="18" y1="31" x2="30" y2="31" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>',
   joy: '<svg viewBox="0 0 48 48" width="24" height="24" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#ffd97a" stroke="#111" stroke-width="2"/><path d="M14 22 Q18 17 22 22" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/><path d="M26 22 Q30 17 34 22" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/><path d="M15 29 Q24 37 33 29" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>',
   sad: '<svg viewBox="0 0 48 48" width="24" height="24" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#a8c8f0" stroke="#111" stroke-width="2"/><circle cx="18" cy="20" r="3" fill="#111"/><circle cx="30" cy="20" r="3" fill="#111"/><path d="M16 33 Q24 26 32 33" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/><path d="M33 24 q3.5 4.5 0 7 q-3.5 -2.5 0 -7" fill="#7fb2ff"/></svg>',
-  fear: '<svg viewBox="0 0 48 48" width="24" height="24" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#cdb4f5" stroke="#111" stroke-width="2"/><path d="M14 15 Q18 12 22 15" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/><path d="M26 15 Q30 12 34 15" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/><circle cx="18" cy="21" r="5" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="30" cy="21" r="5" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="18" cy="21" r="2.4" fill="#111"/><circle cx="30" cy="21" r="2.4" fill="#111"/><path d="M16 33 Q24 26 32 33" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>',
+  fear: '<svg viewBox="0 0 48 48" width="24" height="24" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#cdb4f5" stroke="#111" stroke-width="2"/><circle cx="18" cy="21" r="5" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="30" cy="21" r="5" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="18" cy="21" r="2.4" fill="#111"/><circle cx="30" cy="21" r="2.4" fill="#111"/><path d="M16 33 Q24 26 32 33" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>',
   anger: '<svg viewBox="0 0 48 48" width="24" height="24" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#ffab9e" stroke="#111" stroke-width="2"/><line x1="13" y1="15" x2="22" y2="19" stroke="#111" stroke-width="2" stroke-linecap="round"/><line x1="35" y1="15" x2="26" y2="19" stroke="#111" stroke-width="2" stroke-linecap="round"/><circle cx="18" cy="23" r="3" fill="#111"/><circle cx="30" cy="23" r="3" fill="#111"/><path d="M16 34 Q24 28 32 34" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>',
-  surprise: '<svg viewBox="0 0 48 48" width="24" height="24" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#a5e0c0" stroke="#111" stroke-width="2"/><path d="M14 14 Q18 10 22 14" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/><path d="M26 14 Q30 10 34 14" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/><circle cx="18" cy="21" r="4.5" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="30" cy="21" r="4.5" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="18" cy="21" r="2.2" fill="#111"/><circle cx="30" cy="21" r="2.2" fill="#111"/><ellipse cx="24" cy="32" rx="4" ry="5" fill="#111"/></svg>'
+  surprise: '<svg viewBox="0 0 48 48" width="24" height="24" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#a5e0c0" stroke="#111" stroke-width="2"/><circle cx="18" cy="21" r="4.5" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="30" cy="21" r="4.5" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="18" cy="21" r="2.2" fill="#111"/><circle cx="30" cy="21" r="2.2" fill="#111"/><ellipse cx="24" cy="32" rx="4" ry="5" fill="#111"/></svg>'
 };
 function emoIconHTML(){
   const top = emoTop(G.comEmo);
@@ -990,7 +1005,7 @@ function comTurnTarget(){
   if (G.wall.length === 0){ endHandDraw(); return; }
   if (pl.riichi){
     const t = G.wall.pop(); pl.hand.push(t); sortHand(pl);
-    const win = canTsumo(pl);
+    const win = canTsumo(pl, t);
     if (win){ endHandWin(C, P, 'tsumo', win); return; }
     doDiscard(pl, t);
     log('COMはツモ切り（' + CNAMES[t.color] + t.reading + '）');
@@ -1034,7 +1049,7 @@ function comTurnTarget(){
   const t = G.wall.pop();
   pl.hand.push(t);
   sortHand(pl);
-  const win = canTsumo(pl);
+  const win = canTsumo(pl, t);
   if (win){ endHandWin(C, P, 'tsumo', win); return; }
   const choice = comPickDiscard(pl, targetDiscard(pl, target.id, vis), vis);
   doDiscard(pl, choice);
@@ -1128,7 +1143,7 @@ function playerRiichiDraw(){
 function showRiichiDrawActions(t){
   const pl = G.players[P];
   const acts = [];
-  const win = canTsumo(pl);
+  const win = canTsumo(pl, t);
   if (win) acts.push({ label: 'ツモ和了（' + win.total + '点）', primary: true, fn: () => endHandWin(P, C, 'tsumo', win) });
   const sel = selectedTile();
   acts.push({ label: sel ? ('選択した牌を切る（' + CNAMES[sel.color] + sel.reading + '）') : '切る牌を選んでください', primary: !win, fn: cutSelected });
@@ -1159,7 +1174,7 @@ function playerDraw(){
 function showDrawActions(t){
   const pl = G.players[P];
   const acts = [];
-  const win = canTsumo(pl);
+  const win = canTsumo(pl, t);
   if (win) acts.push({ label: 'ツモ和了（' + win.total + '点）', primary: true, fn: () => endHandWin(P, C, 'tsumo', win) });
   const sel = selectedTile();
   acts.push({ label: sel ? ('選択した牌を切る（' + CNAMES[sel.color] + sel.reading + '）') : '切る牌を選んでください', primary: !win, fn: cutSelected });
