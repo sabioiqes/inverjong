@@ -60,7 +60,7 @@
 </style>
 </head>
 <body>
-<h1>アンビグラム麻雀 プロトタイプ v0.5.1（2人対戦・対COM）</h1>
+<h1>アンビグラム麻雀 プロトタイプ v0.6.0（2人対戦・対COM）</h1>
 <div class="bar">
   <span>山：<b id="wallCount">-</b>枚</span>
   <span>ドラ表示牌：<span id="doraInd"></span></span>
@@ -68,6 +68,7 @@
   <span id="turnInfo"></span>
 </div>
 <div id="scoreInfo">あなた：<span class="score" id="scoreP">0</span>点 ／ COM：<span class="score" id="scoreC">0</span>点</div>
+<div class="bar"><span>COMの性格：<select id="comStyleSel" onchange="COM_STYLE=this.value; if (G) G.comStyle=this.value;"><option value="speed">速度重視</option><option value="target">点数狙い</option></select></span><span>点数狙いの確率：<select id="comThreshSel" onchange="COM_THRESH=parseFloat(this.value); if (G) G.comThresh=parseFloat(this.value);"><option value="0.1">10%以上</option><option value="0.2" selected>20%以上</option><option value="0.3">30%以上</option></select></span></div>
 <details>
   <summary>遊び方（はじめての人向け）</summary>
   <div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
@@ -123,6 +124,8 @@
       <tr><td>ドラ</td><td>1（1枚ごと）</td><td>表示牌の次の数で、同じ色の牌</td></tr>
     </table>
   </div>
+  <h3>COMの性格</h3>
+  <p>上の「COMの性格」で相手を変えられます。「点数狙い」のCOMは、設定した確率以上で狙えそうな役の中で一番点数の高いものを狙い続けます。確率を低くすると大きな役を追う性格に、高くすると堅実な性格になります。</p>
 </details>
 
 <div class="zone">
@@ -336,6 +339,195 @@ function ukeireOf(counts, openCount, visibleType){
   }
   return { total, eff };
 }
+function tripletShanten(counts, openCount){
+  const need = 3 - openCount;
+  const c = [0,1,2].map(col => counts.slice(col * 10, col * 10 + 10));
+  let best = 99;
+  function rec(col, num, sets, pair, rest){
+    if (col > 2){
+      const sh = 2 * (need - sets) - (pair ? 1 : 0) - Math.min(rest, need - sets);
+      if (sh < best) best = sh;
+      return;
+    }
+    if (num > 9){ rec(col + 1, 0, sets, pair, rest); return; }
+    const n = c[col][num];
+    if (n >= 3){ c[col][num] -= 3; rec(col, num, sets + 1, pair, rest); c[col][num] += 3; }
+    if (n >= 2){
+      if (!pair){ c[col][num] -= 2; rec(col, num, sets, true, rest); c[col][num] += 2; }
+      c[col][num] -= 2; rec(col, num, sets, pair, rest + 1); c[col][num] += 2;
+    }
+    rec(col, num + 1, sets, pair, rest);
+  }
+  rec(0, 0, 0, false, 0);
+  return best;
+}
+function fullCountsOf(hand, open){
+  const f = countsOf(hand);
+  for (const s of open) f[s.color * 10 + s.number] += 3;
+  return f;
+}
+function pairDrawsAfter(full, used){
+  let has1 = false;
+  for (let i = 0; i < 30; i++){
+    const r = full[i] - (used ? used[i] : 0);
+    if (r >= 2) return 0;
+    if (r === 1) has1 = true;
+  }
+  return has1 ? 1 : 2;
+}
+function distTo(tid, hand, open){
+  const closed = countsOf(hand);
+  const full = fullCountsOf(hand, open);
+  const oc = open.length;
+  switch (tid){
+    case 'toitoi': return tripletShanten(closed, oc) + 1;
+    case 'sanankou': return oc > 0 ? Infinity : tripletShanten(closed, 0) + 1;
+    case 'sanshokuDoko': {
+      let best = Infinity;
+      for (let n = 1; n < 10; n++){
+        let cost = 0; const used = new Array(30).fill(0);
+        for (let c = 0; c < 3; c++){ cost += Math.max(0, 3 - full[c * 10 + n]); used[c * 10 + n] = Math.min(3, full[c * 10 + n]); }
+        cost += pairDrawsAfter(full, used);
+        if (cost < best) best = cost;
+      }
+      return best;
+    }
+    case 'sanshokuJun': {
+      let best = Infinity;
+      for (let a = 0; a < 10; a++){
+        if (a === 0 || a === 8 || a === 9) continue;
+        let cost = 0; const used = new Array(30).fill(0);
+        for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++){
+          const n = (a + k) % 10, i = c * 10 + n;
+          cost += Math.max(0, 1 - full[i]); used[i] = Math.min(1, full[i]);
+        }
+        cost += pairDrawsAfter(full, used);
+        if (cost < best) best = cost;
+      }
+      return best;
+    }
+    case 'iisou': case 'kuroiisou': {
+      const cols = tid === 'iisou' ? [1, 2] : [0];
+      let best = Infinity;
+      for (const X of cols){
+        if (open.some(s => s.color !== X)) continue;
+        const cx = closed.map((v, i) => Math.floor(i / 10) === X ? v : 0);
+        const d = shantenOf(cx, open.filter(s => s.color === X).length) + 1;
+        if (d < best) best = d;
+      }
+      return best;
+    }
+    case 'shisuu': case 'junshisuu': case 'tenchi': case 'juntenchi': {
+      const set = (tid === 'shisuu' || tid === 'junshisuu') ? [2,3,5,7] : [0,1,5,8];
+      if (open.some(s => !set.includes(s.number))) return Infinity;
+      const rc = closed.map((v, i) => set.includes(i % 10) ? v : 0);
+      let d = tripletShanten(rc, oc) + 1;
+      if (tid.indexOf('jun') === 0){
+        for (const n of set) if (full[n] + full[10 + n] + full[20 + n] === 0) d += 2;
+      }
+      return d;
+    }
+    case 'shouringen': case 'dairingen': {
+      const nz = closed.map((v, i) => i % 10 === 0 ? 0 : v);
+      const rest = shantenOf(nz, oc);
+      if (tid === 'shouringen'){
+        let best = Infinity;
+        for (const c1 of [1, 2]){
+          const c2 = 3 - c1;
+          const cost = Math.max(0, 3 - full[c1 * 10]) + Math.max(0, 2 - full[c2 * 10]);
+          if (cost < best) best = cost;
+        }
+        return best + rest;
+      }
+      return Math.max(0, 3 - full[10]) + Math.max(0, 3 - full[20]) + rest;
+    }
+    case 'tsukan': {
+      if (oc > 0) return Infinity;
+      let best = Infinity;
+      for (const X of [1, 2]) for (let p = 0; p < 10; p++){
+        let def = 0, dead = 0;
+        for (let c = 0; c < 3; c++) for (let n = 0; n < 10; n++){
+          if (c === X) def += Math.max(0, (1 + (n === p ? 1 : 0)) - full[c * 10 + n]);
+          else dead += full[c * 10 + n];
+        }
+        const d = Math.max(def, dead);
+        if (d < best) best = d;
+      }
+      return best;
+    }
+    case 'muzero': {
+      if (open.some(s => s.number === 0)) return Infinity;
+      const nz = closed.map((v, i) => i % 10 === 0 ? 0 : v);
+      return shantenOf(nz, oc) + 1;
+    }
+  }
+  return Infinity;
+}
+const TARGETS = [
+  { id: 'toitoi', name: '対々和形', pts: 2 },
+  { id: 'sanankou', name: '三暗刻', pts: 2 },
+  { id: 'sanshokuJun', name: '三色同順', pts: 2 },
+  { id: 'muzero', name: '無零', pts: 2 },
+  { id: 'shouringen', name: '小零元', pts: 2 },
+  { id: 'sanshokuDoko', name: '三色同刻', pts: 3 },
+  { id: 'iisou', name: '彩一色', pts: 3 },
+  { id: 'shisuu', name: '質数', pts: 3 },
+  { id: 'tenchi', name: '天地不変', pts: 4 },
+  { id: 'dairingen', name: '大零元', pts: 4 },
+  { id: 'junshisuu', name: '純正質数', pts: 5 },
+  { id: 'kuroiisou', name: '黒一色', pts: 6 },
+  { id: 'tsukan', name: '通貫彩一色', pts: 6 },
+  { id: 'juntenchi', name: '純正天地不変', pts: 6 }
+];
+function effFor(tid, hand, open, vis){
+  const base = distTo(tid, hand, open);
+  if (!isFinite(base)) return 0;
+  let eff = 0;
+  for (let c = 0; c < 3; c++){
+    const types = c === 0 ? ['1','5','8','23','47','69'] : ['0','1','5','8','23','47','69'];
+    for (const type of types){
+    const rem = 4 - (vis[c + ':' + type] || 0);
+    if (rem <= 0) continue;
+    const rs = readingsOf(type);
+    let useful = 0;
+    for (const r of rs){
+      const t = { type, color: c, reading: r };
+      if (distTo(tid, hand.concat([t]), open) < base) useful++;
+    }
+    if (useful > 0) eff += rem * (useful / rs.length);
+    }
+  }
+  return eff;
+}
+function estProb(dist, eff, unseen, turns){
+  if (dist <= 0) return 1;
+  if (eff <= 0 || turns <= 0) return 0;
+  const p = Math.min(1, eff / Math.max(1, unseen));
+  if (p >= 1) return 1;
+  let term = Math.pow(1 - p, turns), cum = term;
+  for (let k = 1; k < dist; k++){
+    term *= (turns - k + 1) / k * (p / (1 - p));
+    cum += term;
+  }
+  return Math.max(0, 1 - cum);
+}
+function selectTarget(hand, open, vis, unseen, turns, threshold){
+  let best = null;
+  for (const tg of TARGETS){
+    const dist = distTo(tg.id, hand, open);
+    if (!isFinite(dist) || dist > 5) continue;
+    const eff = effFor(tg.id, hand, open, vis);
+    const prob = estProb(dist, eff, unseen, turns);
+    if (prob < threshold) continue;
+    if (!best || tg.pts > best.pts || (tg.pts === best.pts && prob > best.prob))
+      best = { id: tg.id, name: tg.name, pts: tg.pts, dist, eff, prob };
+  }
+  return best;
+}
+function hasAllTripletDecomp(closedCounts, openCount){
+  const decomps = decompose(closedCounts, 3 - openCount);
+  return decomps.some(d => d.sets.every(s => s.kind === 'triplet'));
+}
 // === LOGIC END ===
 </script>
 <script>
@@ -368,7 +560,7 @@ function log(msg){
 function startHand(){
   const keepP = G ? G.players[P].score : 0, keepC = G ? G.players[C].score : 0;
   const dealer = G ? 1 - G.dealer : P;
-  G = { wall: buildWall(), indicator: null, players: [newPlayer(), newPlayer()], dealer, turn: dealer, phase: 'arrange', drawnTile: null, freeArrange: true, handNo: (G ? G.handNo + 1 : 1) };
+  G = { wall: buildWall(), indicator: null, players: [newPlayer(), newPlayer()], dealer, turn: dealer, phase: 'arrange', drawnTile: null, freeArrange: true, handNo: (G ? G.handNo + 1 : 1), comStyle: G ? G.comStyle : COM_STYLE, comThresh: G ? G.comThresh : COM_THRESH };
   G.players[P].score = keepP; G.players[C].score = keepC;
   G.indicator = G.wall.pop();
   for (let i = 0; i < 10; i++){ G.players[P].hand.push(G.wall.pop()); G.players[C].hand.push(G.wall.pop()); }
@@ -390,6 +582,20 @@ function sortHand(pl){
 }
 function comArrange(){
   const pl = G.players[C];
+  if (G.comStyle === 'target'){
+    const visA = visibleTypeCounts(pl);
+    const tgA = selectTarget(pl.hand, pl.open, visA, G.wall.length + 10, Math.ceil(G.wall.length / 2), G.comThresh || 0.2);
+    if (tgA){
+      for (const t of pl.hand){
+        if (!isRot(t.type)) continue;
+        const curA = distTo(tgA.id, pl.hand, pl.open);
+        const nowA = t.reading; t.reading = partnerOf(t.type, nowA);
+        if (!(distTo(tgA.id, pl.hand, pl.open) < curA)) t.reading = nowA;
+      }
+      sortHand(pl);
+      return;
+    }
+  }
   for (const t of pl.hand){
     if (!isRot(t.type)) continue;
     const cur = evaluateHand(pl);
@@ -436,6 +642,19 @@ function endHandWin(winner, loser, winType, result){
     G.players[loser].score -= loss;
     payMsg = '栄和：上がり +' + total + '点、放銃者 -' + loss + '点（半分・切り上げ）';
   }
+  const wpl = G.players[winner];
+  const cc = countsOf(wpl.hand);
+  if (winType === 'ron'){
+    const dt = G.players[loser].discards[G.players[loser].discards.length - 1];
+    if (dt){
+      cc[dt.color][dt.reading]++;
+      if (!hasAllTripletDecomp(cc, wpl.open.length) && isRot(dt.type)){
+        cc[dt.color][dt.reading]--;
+        cc[dt.color][partnerOf(dt.type, dt.reading)]++;
+      }
+    }
+  }
+  G.lastWin = { winner, allTriplets: hasAllTripletDecomp(cc, wpl.open.length), total };
   G.phase = 'over';
   sortHand(G.players[C]);
   log((winner === P ? 'あなた' : 'COM') + 'の和了！ ' + result.items.map(([n,p]) => n + ' ' + p).join('、') + ' ＝ ' + total + '点。' + payMsg);
@@ -507,6 +726,10 @@ function doDiscard(pl, tile){
   sortHand(pl);
 }
 function comTurn(){
+  if (G.comStyle === 'target') return comTurnTarget();
+  return comTurnSpeed();
+}
+function comTurnSpeed(){
   if (G.phase === 'over') return;
   const pl = G.players[C];
   G.phase = 'com';
@@ -632,11 +855,107 @@ function showPonDiscardActions(){
   const sel = selectedTile();
   showActions([{ label: sel ? ('選択した牌を切る（' + CNAMES[sel.color] + sel.reading + '）') : '切る牌を選んでください', primary: !!sel, fn: cutSelected }]);
 }
+let COM_STYLE = 'speed', COM_THRESH = 0.2;
+function targetDiscard(pl, tid, vis){
+  let best = null;
+  for (const cand of pl.hand.slice()){
+    removeFromHand(pl, cand);
+    const d = distTo(tid, pl.hand, pl.open);
+    const sh = handShanten(pl);
+    const uk = ukeireOf(countsOf(pl.hand), pl.open.length, vis).total;
+    pl.hand.push(cand);
+    if (!best || d < best.d || (d === best.d && (sh < best.sh || (sh === best.sh && uk > best.uk))))
+      best = { tile: cand, d, sh, uk };
+  }
+  sortHand(pl);
+  return best.tile;
+}
+function comTurnTarget(){
+  if (G.phase === 'over') return;
+  const pl = G.players[C];
+  G.phase = 'com';
+  render();
+  if (G.wall.length === 0){ endHandDraw(); return; }
+  if (pl.riichi){
+    const t = G.wall.pop(); pl.hand.push(t); sortHand(pl);
+    const win = canTsumo(pl);
+    if (win){ endHandWin(C, P, 'tsumo', win); return; }
+    doDiscard(pl, t);
+    log('COMはツモ切り（' + CNAMES[t.color] + t.reading + '）');
+    cleanupIppatsu(pl);
+    render();
+    setTimeout(() => resolvePlayerResponse(t), 500);
+    return;
+  }
+  const vis = visibleTypeCounts(pl);
+  const unseen = G.wall.length + G.players[P].hand.length;
+  const turns = Math.ceil(G.wall.length / 2);
+  const target = selectTarget(pl.hand, pl.open, vis, unseen, turns, G.comThresh || 0.2);
+  if (!target){ comTurnSpeed(); return; }
+  if (pl.targetLogged !== target.id){
+    pl.targetLogged = target.id;
+    log('COMは「' + target.name + '」狙い（完成の目安 ' + Math.round(target.prob * 100) + '%）');
+  }
+  if (target.dist > 0){
+    let bestFlip = null;
+    for (const t of pl.hand){
+      if (!isRot(t.type)) continue;
+      const old = t.reading; t.reading = partnerOf(t.type, old);
+      const d = distTo(target.id, pl.hand, pl.open);
+      t.reading = old;
+      if (d < target.dist && (!bestFlip || d < bestFlip.d)) bestFlip = { tile: t, d };
+    }
+    if (bestFlip){
+      const t = bestFlip.tile;
+      t.reading = partnerOf(t.type, t.reading);
+      sortHand(pl);
+      log('COMは読み替え（' + CNAMES[t.color] + 'の牌を' + t.reading + 'に）');
+      comEndOfTurn();
+      return;
+    }
+  }
+  const t = G.wall.pop();
+  pl.hand.push(t);
+  sortHand(pl);
+  const win = canTsumo(pl);
+  if (win){ endHandWin(C, P, 'tsumo', win); return; }
+  const choice = targetDiscard(pl, target.id, vis);
+  doDiscard(pl, choice);
+  log('COMは' + CNAMES[choice.color] + choice.reading + 'を切った');
+  comAfterDiscard(choice);
+}
 function resolveComResponse(tile){
   if (G.phase === 'over') return;
   const com = G.players[C];
   const ron = canRon(com, tile);
   if (ron){ endHandWin(C, P, 'ron', ron); return; }
+  if (G.comStyle === 'target'){
+    const infoT = ponInfo(com, tile);
+    if (infoT && !com.riichi){
+      const visT = visibleTypeCounts(com);
+      const curT = selectTarget(com.hand, com.open, visT, G.wall.length + G.players[P].hand.length, Math.ceil(G.wall.length / 2), G.comThresh || 0.2);
+      if (curT){
+        const savedT = com.hand.slice();
+        for (const t of infoT.tiles) removeFromHand(com, t);
+        com.open.push({ color: tile.color, number: infoT.number, tiles: infoT.tiles.concat([tile]) });
+        const dAfter = distTo(curT.id, com.hand, com.open);
+        if (dAfter < curT.dist){
+          const choiceT = targetDiscard(com, curT.id, visT);
+          G.players[P].discards.splice(G.players[P].discards.indexOf(tile), 1);
+          doDiscard(com, choiceT);
+          log('COMはポン（' + CNAMES[tile.color] + infoT.number + '）して' + CNAMES[choiceT.color] + choiceT.reading + 'を切った');
+          render();
+          setTimeout(() => resolvePlayerResponse(choiceT), 500);
+          return;
+        }
+        com.open.pop();
+        com.hand = savedT;
+      }
+    }
+    G.turn = C;
+    setTimeout(comTurn, 600);
+    return;
+  }
   const info = ponInfo(com, tile);
   if (info){
     const curSh = handShanten(com);
