@@ -60,7 +60,7 @@
 </style>
 </head>
 <body>
-<h1>アンビグラム麻雀 プロトタイプ v0.6.0（2人対戦・対COM）</h1>
+<h1>アンビグラム麻雀 プロトタイプ v0.7.0（2人対戦・対COM）</h1>
 <div class="bar">
   <span>山：<b id="wallCount">-</b>枚</span>
   <span>ドラ表示牌：<span id="doraInd"></span></span>
@@ -126,10 +126,12 @@
   </div>
   <h3>COMの性格</h3>
   <p>上の「COMの性格」で相手を変えられます。「点数狙い」のCOMは、設定した確率以上で狙えそうな役の中で一番点数の高いものを狙い続けます。確率を低くすると大きな役を追う性格に、高くすると堅実な性格になります。</p>
+<h3>COMの感情</h3>
+  <p>COMには感情（Joy・Sad・Fear・Anger・Surprise、各0〜3段）があり、和了・放銃・立直・ポン・流局などで変わります。手牌の横のアイコンが今一番強い感情です。喜びが最大になるとしばらく夢の手を追いやすくなり、悲しみが強いと夢を追わなくなり、恐れが強いと危険牌を避け、怒りが強いとポンを狙いやすくなります。感情が高ぶるほど、たまに最善でない牌を切ることもあります。</p>
 </details>
 
 <div class="zone">
-  <h2>COMの手牌 <span id="comRiichi"></span></h2>
+  <h2>COMの手牌 <span id="comEmo"></span> <span id="comRiichi"></span></h2>
   <div class="tiles" id="comHand"></div>
   <div id="comOpen"></div>
   <h2 style="margin-top:8px;">COMの捨て牌</h2>
@@ -528,13 +530,48 @@ function hasAllTripletDecomp(closedCounts, openCount){
   const decomps = decompose(closedCounts, 3 - openCount);
   return decomps.some(d => d.sets.every(s => s.kind === 'triplet'));
 }
+const EMO_KEYS = ['joy','sad','fear','anger','surprise'];
+const EMO_LABEL = { joy:'Joy', sad:'Sad', fear:'Fear', anger:'Anger', surprise:'Surprise' };
+const EMO_OPP = { joy:'sad', sad:'joy', fear:'anger', anger:'fear', surprise:null };
+function newEmo(){ return { joy:0, sad:0, fear:0, anger:0, surprise:0, lastRaised:null, dreamTurns:0, surpriseHold:false }; }
+function emoRaise(emo, key, n){
+  if (n <= 0) return;
+  emo[key] = Math.min(3, emo[key] + n);
+  const opp = EMO_OPP[key];
+  if (opp) emo[opp] = Math.max(0, emo[opp] - n);
+  emo.lastRaised = key;
+  if (key === 'surprise') emo.surpriseHold = true;
+  if (key === 'joy' && emo.joy === 3) emo.dreamTurns = 2;
+}
+function emoDecay(emo){
+  const e = { joy:0, sad:0, fear:0, anger:0, surprise:0, lastRaised: emo.lastRaised, dreamTurns: Math.max(0, emo.dreamTurns - 1), surpriseHold:false };
+  for (const k of ['joy','sad','fear','anger']) e[k] = Math.max(0, emo[k] - 1);
+  if (emo.surpriseHold){ e.surprise = emo.surprise; e.surpriseHold = false; }
+  else e.surprise = 0;
+  return e;
+}
+function emoTotal(emo){ return emo.joy + emo.sad + emo.fear + emo.anger + emo.surprise; }
+function mistakeRate(total){ return total <= 2 ? 0 : total <= 5 ? 0.05 : total <= 8 ? 0.10 : 0.15; }
+function emoTop(emo){
+  let best = null, bestV = 0;
+  for (const k of EMO_KEYS) if (emo[k] > bestV){ bestV = emo[k]; best = k; }
+  if (!best) return null;
+  const tied = EMO_KEYS.filter(k => emo[k] === bestV);
+  if (tied.length > 1 && emo.lastRaised && tied.includes(emo.lastRaised)) return { key: emo.lastRaised, level: bestV };
+  return { key: best, level: bestV };
+}
+function emoThreshold(emo, base){
+  if (emo.sad >= 2) return 1.1;
+  if (emo.dreamTurns > 0) return 0.1;
+  return base;
+}
 // === LOGIC END ===
 </script>
 <script>
 // === GAME START ===
 const P = 0, C = 1;
 let G = null;
-function newPlayer(){ return { hand: [], open: [], discards: [], riichi: false, dead: false, ippatsu: false, ippatsuFresh: false, score: 0, daburi: false, turnsTaken: 0 }; }
+function newPlayer(){ return { hand: [], open: [], discards: [], riichi: false, dead: false, ippatsu: false, ippatsuFresh: false, score: 0, daburi: false, turnsTaken: 0, hadTarget: false }; }
 function visibleTypeCounts(viewer){
   const v = {};
   const add = t => { const k = t.color + ':' + t.type; v[k] = (v[k]||0) + 1; };
@@ -560,7 +597,8 @@ function log(msg){
 function startHand(){
   const keepP = G ? G.players[P].score : 0, keepC = G ? G.players[C].score : 0;
   const dealer = G ? 1 - G.dealer : P;
-  G = { wall: buildWall(), indicator: null, players: [newPlayer(), newPlayer()], dealer, turn: dealer, phase: 'arrange', drawnTile: null, freeArrange: true, handNo: (G ? G.handNo + 1 : 1), comStyle: G ? G.comStyle : COM_STYLE, comThresh: G ? G.comThresh : COM_THRESH };
+  const prevEmo = G ? G.comEmo : null;
+  G = { wall: buildWall(), indicator: null, players: [newPlayer(), newPlayer()], dealer, turn: dealer, phase: 'arrange', drawnTile: null, freeArrange: true, handNo: (G ? G.handNo + 1 : 1), comStyle: G ? G.comStyle : COM_STYLE, comThresh: G ? G.comThresh : COM_THRESH, comEmo: prevEmo ? emoDecay(prevEmo) : newEmo() };
   G.players[P].score = keepP; G.players[C].score = keepC;
   G.indicator = G.wall.pop();
   for (let i = 0; i < 10; i++){ G.players[P].hand.push(G.wall.pop()); G.players[C].hand.push(G.wall.pop()); }
@@ -584,8 +622,9 @@ function comArrange(){
   const pl = G.players[C];
   if (G.comStyle === 'target'){
     const visA = visibleTypeCounts(pl);
-    const tgA = selectTarget(pl.hand, pl.open, visA, G.wall.length + 10, Math.ceil(G.wall.length / 2), G.comThresh || 0.2);
+    const tgA = selectTarget(pl.hand, pl.open, visA, G.wall.length + 10, Math.ceil(G.wall.length / 2), emoThreshold(G.comEmo, G.comThresh || 0.2));
     if (tgA){
+      pl.hadTarget = true; pl.lastTarget = { id: tgA.id, dist: distTo(tgA.id, pl.hand, pl.open) };
       for (const t of pl.hand){
         if (!isRot(t.type)) continue;
         const curA = distTo(tgA.id, pl.hand, pl.open);
@@ -642,6 +681,26 @@ function endHandWin(winner, loser, winType, result){
     G.players[loser].score -= loss;
     payMsg = '栄和：上がり +' + total + '点、放銃者 -' + loss + '点（半分・切り上げ）';
   }
+  const emo = G.comEmo;
+  const cpl = G.players[C];
+  let winTileRot = false;
+  if (winType === 'ron'){
+    const dt0 = G.players[loser].discards[G.players[loser].discards.length - 1];
+    if (dt0) winTileRot = isRot(dt0.type);
+  }
+  if (winner === C){
+    emoRaise(emo, 'joy', total <= 2 ? 1 : total >= 5 ? 3 : 2);
+    if (!cpl.riichi && !cpl.hadTarget) emoRaise(emo, 'surprise', 2);
+  } else {
+    emoRaise(emo, 'sad', total >= 5 ? 2 : 1);
+    if (total >= 5) emoRaise(emo, 'fear', 1);
+    if (winType === 'ron'){
+      emoRaise(emo, 'anger', total >= 5 ? 2 : 1);
+      emoRaise(emo, 'sad', total >= 5 ? 2 : 1);
+      if (cpl.riichi){ emoRaise(emo, 'surprise', 2); emoRaise(emo, 'fear', 1); }
+      if (winTileRot){ emoRaise(emo, 'surprise', 2); emoRaise(emo, 'fear', 1); }
+    }
+  }
   const wpl = G.players[winner];
   const cc = countsOf(wpl.hand);
   if (winType === 'ron'){
@@ -664,6 +723,7 @@ function endHandWin(winner, loser, winType, result){
 function endHandDraw(){
   G.phase = 'over';
   sortHand(G.players[C]);
+  emoRaise(G.comEmo, 'sad', 1);
   log('山が枯れたので流局。点数の移動はなし（仮）。');
   render();
   afterHand();
@@ -690,6 +750,7 @@ function startMatch(){
   G.players[C].score = 0;
   G.handNo = 0;
   G.dealer = C;
+  if (G) G.comEmo = null;
   startHand();
 }
 // === GAME END ===
@@ -762,7 +823,7 @@ function comTurnSpeed(){
       const gain = (curSh - sh) * 1000 + (uk - curUk);
       if (!bestFlip || gain > bestFlip.gain) bestFlip = { tile: t, gain, sh, uk };
     }
-    if (bestFlip && (bestFlip.gain >= 1000 || bestFlip.gain >= 10)){
+    if (bestFlip && (bestFlip.gain >= 1000 || bestFlip.gain >= (G.comEmo.joy >= 1 ? 5 : 10))){
       const t = bestFlip.tile;
       t.reading = partnerOf(t.type, t.reading);
       sortHand(pl);
@@ -778,8 +839,9 @@ function comTurnSpeed(){
   const win = canTsumo(pl);
   if (win){ endHandWin(C, P, 'tsumo', win); return; }
   const choice = chooseDiscard(pl);
-  doDiscard(pl, choice.tile);
-  log('COMは' + CNAMES[choice.tile.color] + choice.tile.reading + 'を切った');
+  const pick = comPickDiscard(pl, choice.tile, visibleTypeCounts(pl));
+  doDiscard(pl, pick);
+  log('COMは' + CNAMES[pick.color] + pick.reading + 'を切った');
   comAfterDiscard(choice.tile);
 }
 function comAfterDiscard(tile){
@@ -845,6 +907,7 @@ function playerPon(tile, info){
   com.discards.splice(com.discards.indexOf(tile), 1);
   for (const t of info.tiles) removeFromHand(pl, t);
   pl.open.push({ color: tile.color, number: info.number, tiles: info.tiles.concat([tile]) });
+  emoRaise(G.comEmo, 'anger', 1);
   log('あなたはポン（' + CNAMES[tile.color] + info.number + '）');
   G.phase = 'playerPonDiscard';
   G.selected = null;
@@ -855,6 +918,50 @@ function showPonDiscardActions(){
   const sel = selectedTile();
   showActions([{ label: sel ? ('選択した牌を切る（' + CNAMES[sel.color] + sel.reading + '）') : '切る牌を選んでください', primary: !!sel, fn: cutSelected }]);
 }
+function comPickDiscard(pl, bestTile, vis){
+  const emo = G.comEmo;
+  if (emo.surprise >= 2 && Math.random() < 0.3){
+    const cands = pl.hand.filter(t => t !== bestTile);
+    if (cands.length){ sortHand(pl); return cands[Math.floor(Math.random() * cands.length)]; }
+  }
+  const rate = mistakeRate(emoTotal(emo));
+  if (rate > 0 && Math.random() < rate){
+    const cands = pl.hand.filter(t => t !== bestTile);
+    if (cands.length){ sortHand(pl); return cands[Math.floor(Math.random() * cands.length)]; }
+  }
+  if (emo.fear >= 2 && G.players[P].riichi){
+    const vc = t => (vis[t.color + ':' + t.type] || 0);
+    if (vc(bestTile) <= 1){
+      removeFromHand(pl, bestTile);
+      const bestSh = handShanten(pl);
+      pl.hand.push(bestTile);
+      let alt = null;
+      for (const t of pl.hand){
+        if (t === bestTile || vc(t) < 2) continue;
+        removeFromHand(pl, t);
+        const sh = handShanten(pl);
+        pl.hand.push(t);
+        if (sh <= bestSh + 1 && (!alt || sh < alt.sh)) alt = { tile: t, sh };
+      }
+      if (alt){ sortHand(pl); return alt.tile; }
+    }
+  }
+  sortHand(pl);
+  return bestTile;
+}
+const EMO_SVG = {
+  neutral: '<svg viewBox="0 0 48 48" width="24" height="24" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#dcdcdc" stroke="#111" stroke-width="2.6"/><circle cx="18" cy="21" r="3" fill="#111"/><circle cx="30" cy="21" r="3" fill="#111"/><line x1="18" y1="31" x2="30" y2="31" stroke="#111" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  joy: '<svg viewBox="0 0 48 48" width="24" height="24" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#ffd97a" stroke="#111" stroke-width="2.6"/><path d="M14 22 Q18 17 22 22" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round"/><path d="M26 22 Q30 17 34 22" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round"/><path d="M15 29 Q24 37 33 29" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  sad: '<svg viewBox="0 0 48 48" width="24" height="24" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#a8c8f0" stroke="#111" stroke-width="2.6"/><circle cx="18" cy="20" r="3" fill="#111"/><circle cx="30" cy="20" r="3" fill="#111"/><path d="M16 33 Q24 26 32 33" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round"/><path d="M33 24 q3.5 4.5 0 7 q-3.5 -2.5 0 -7" fill="#7fb2ff"/></svg>',
+  fear: '<svg viewBox="0 0 48 48" width="24" height="24" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#cdb4f5" stroke="#111" stroke-width="2.6"/><path d="M14 15 Q18 12 22 15" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round"/><path d="M26 15 Q30 12 34 15" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round"/><circle cx="18" cy="21" r="4" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="30" cy="21" r="4" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="18" cy="21" r="1.8" fill="#111"/><circle cx="30" cy="21" r="1.8" fill="#111"/><path d="M16 33 Q24 26 32 33" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  anger: '<svg viewBox="0 0 48 48" width="24" height="24" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#ffab9e" stroke="#111" stroke-width="2.6"/><line x1="13" y1="15" x2="22" y2="19" stroke="#111" stroke-width="2.6" stroke-linecap="round"/><line x1="35" y1="15" x2="26" y2="19" stroke="#111" stroke-width="2.6" stroke-linecap="round"/><circle cx="18" cy="23" r="3" fill="#111"/><circle cx="30" cy="23" r="3" fill="#111"/><path d="M16 34 Q24 28 32 34" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  surprise: '<svg viewBox="0 0 48 48" width="24" height="24" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#a5e0c0" stroke="#111" stroke-width="2.6"/><path d="M14 14 Q18 10 22 14" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round"/><path d="M26 14 Q30 10 34 14" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round"/><circle cx="18" cy="21" r="3.5" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="30" cy="21" r="3.5" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="18" cy="21" r="1.6" fill="#111"/><circle cx="30" cy="21" r="1.6" fill="#111"/><ellipse cx="24" cy="32" rx="4" ry="5" fill="#111"/></svg>'
+};
+function emoIconHTML(){
+  const top = emoTop(G.comEmo);
+  if (!top) return EMO_SVG.neutral;
+  return EMO_SVG[top.key] + ' <span style="font-size:12px">' + EMO_LABEL[top.key] + ' ' + top.level + '</span>';
+}
 let COM_STYLE = 'speed', COM_THRESH = 0.2;
 function targetDiscard(pl, tid, vis){
   let best = null;
@@ -864,8 +971,13 @@ function targetDiscard(pl, tid, vis){
     const sh = handShanten(pl);
     const uk = ukeireOf(countsOf(pl.hand), pl.open.length, vis).total;
     pl.hand.push(cand);
-    if (!best || d < best.d || (d === best.d && (sh < best.sh || (sh === best.sh && uk > best.uk))))
-      best = { tile: cand, d, sh, uk };
+    let pts = 0;
+    if (G.comEmo.joy >= 1 && G.comEmo.joy < 3){
+      const tg = selectTarget(pl.hand, pl.open, vis, G.wall.length + 10, Math.ceil(G.wall.length / 2), 0.01);
+      pts = tg ? tg.pts : 0;
+    }
+    if (!best || d < best.d || (d === best.d && (pts > best.pts || (pts === best.pts && (sh < best.sh || (sh === best.sh && uk > best.uk))))))
+      best = { tile: cand, d, sh, uk, pts };
   }
   sortHand(pl);
   return best.tile;
@@ -890,7 +1002,12 @@ function comTurnTarget(){
   const vis = visibleTypeCounts(pl);
   const unseen = G.wall.length + G.players[P].hand.length;
   const turns = Math.ceil(G.wall.length / 2);
-  const target = selectTarget(pl.hand, pl.open, vis, unseen, turns, G.comThresh || 0.2);
+  if (pl.lastTarget){
+    const dOld = distTo(pl.lastTarget.id, pl.hand, pl.open);
+    if (!isFinite(dOld) || dOld > pl.lastTarget.dist) emoRaise(G.comEmo, 'sad', 1);
+  }
+  const target = selectTarget(pl.hand, pl.open, vis, unseen, turns, emoThreshold(G.comEmo, G.comThresh || 0.2));
+  if (target){ pl.hadTarget = true; pl.lastTarget = { id: target.id, dist: target.dist }; } else { pl.lastTarget = null; }
   if (!target){ comTurnSpeed(); return; }
   if (pl.targetLogged !== target.id){
     pl.targetLogged = target.id;
@@ -919,7 +1036,7 @@ function comTurnTarget(){
   sortHand(pl);
   const win = canTsumo(pl);
   if (win){ endHandWin(C, P, 'tsumo', win); return; }
-  const choice = targetDiscard(pl, target.id, vis);
+  const choice = comPickDiscard(pl, targetDiscard(pl, target.id, vis), vis);
   doDiscard(pl, choice);
   log('COMは' + CNAMES[choice.color] + choice.reading + 'を切った');
   comAfterDiscard(choice);
@@ -933,13 +1050,13 @@ function resolveComResponse(tile){
     const infoT = ponInfo(com, tile);
     if (infoT && !com.riichi){
       const visT = visibleTypeCounts(com);
-      const curT = selectTarget(com.hand, com.open, visT, G.wall.length + G.players[P].hand.length, Math.ceil(G.wall.length / 2), G.comThresh || 0.2);
+      const curT = selectTarget(com.hand, com.open, visT, G.wall.length + G.players[P].hand.length, Math.ceil(G.wall.length / 2), emoThreshold(G.comEmo, G.comThresh || 0.2));
       if (curT){
         const savedT = com.hand.slice();
         for (const t of infoT.tiles) removeFromHand(com, t);
         com.open.push({ color: tile.color, number: infoT.number, tiles: infoT.tiles.concat([tile]) });
         const dAfter = distTo(curT.id, com.hand, com.open);
-        if (dAfter < curT.dist){
+        if (dAfter < curT.dist || (G.comEmo.anger >= 2 && dAfter <= curT.dist)){
           const choiceT = targetDiscard(com, curT.id, visT);
           G.players[P].discards.splice(G.players[P].discards.indexOf(tile), 1);
           doDiscard(com, choiceT);
@@ -964,7 +1081,7 @@ function resolveComResponse(tile){
     com.open.push({ color: tile.color, number: info.number, tiles: info.tiles.concat([tile]) });
     const choice = chooseDiscard(com);
     const postSh = choice ? choice.sh : 99;
-    if (postSh < curSh){
+    if (postSh < curSh || (G.comEmo.anger >= 2 && postSh <= curSh)){
       G.players[P].discards.splice(G.players[P].discards.indexOf(tile), 1);
       doDiscard(com, choice.tile);
       log('COMはポン（' + CNAMES[tile.color] + info.number + '）して' + CNAMES[choice.tile.color] + choice.tile.reading + 'を切った');
@@ -1102,6 +1219,7 @@ function doDeclare(tenpai, discardedTile, daburi){
   const pl = G.players[P];
   pl.riichi = true; pl.ippatsu = true; pl.ippatsuFresh = true; pl.dead = !tenpai;
   pl.daburi = !!daburi;
+  emoRaise(G.comEmo, 'fear', daburi ? 2 : 1);
   if (discardedTile) discardedTile.sideways = true;
   log(tenpai ? ('あなたは' + (daburi ? 'ダブル立直' : '立直') + 'を宣言した') : 'あなたは聴牌でないのに宣言した（この局は和了できない）');
 }
@@ -1166,6 +1284,7 @@ function render(){
   document.getElementById('scoreC').textContent = C0.score;
   document.getElementById('turnInfo').textContent = G.phase === 'over' ? '局終了' : (G.turn === P ? 'あなたの番' : 'COMの番');
   document.getElementById('comRiichi').textContent = C0.riichi ? '【立直】' : '';
+  document.getElementById('comEmo').innerHTML = emoIconHTML();
   document.getElementById('myRiichi').textContent = P0.riichi ? '【立直】' : '';
   const ch = document.getElementById('comHand'); ch.innerHTML = '';
   for (const t of C0.hand) ch.appendChild(G.phase === 'over' ? tileEl(t, { small: true }) : backEl());
