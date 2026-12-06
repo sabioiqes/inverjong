@@ -60,7 +60,7 @@
 </style>
 </head>
 <body>
-<h1>アンビグラム麻雀 プロトタイプ v0.7.2（2人対戦・対COM）</h1>
+<h1>アンビグラム麻雀 プロトタイプ v0.7.3（2人対戦・対COM）</h1>
 <div class="bar">
   <span>山：<b id="wallCount">-</b>枚</span>
   <span>ドラ表示牌：<span id="doraInd"></span></span>
@@ -857,7 +857,7 @@ function comTurnSpeed(){
   const pick = comPickDiscard(pl, choice.tile, visibleTypeCounts(pl));
   doDiscard(pl, pick);
   log('COMは' + CNAMES[pick.color] + pick.reading + 'を切った');
-  comAfterDiscard(choice.tile);
+  comAfterDiscard(pick);
 }
 function comAfterDiscard(tile){
   const pl = G.players[C];
