@@ -78,12 +78,17 @@
   .name-row input { flex: 1; font-size: 15px; padding: 8px; border-radius: 8px; border: 1px solid #999; min-width: 0; }
   .win-lines { font-size: 15px; line-height: 1.9; }
   .win-total { font-size: 19px; font-weight: bold; margin-top: 8px; }
+  #winTiles { flex-wrap: nowrap; }
+  #winTiles .tile.small { flex: 1 1 0; min-width: 0; max-width: 30px; height: auto; aspect-ratio: 4 / 5; }
+  #winTiles .tile svg.glyph { width: 74%; height: auto; }
+  #winTiles .openset { flex: 3 3 0; min-width: 0; margin-right: 4px; padding: 1px; }
+  #winTiles .openset .tile.small { max-width: none; }
   #debugBtn { font-size: 12px; }
   .bubble { display: inline-block; margin-left: 8px; padding: 2px 9px; font-size: 12px; font-weight: normal; background: var(--hatch-widget-surface, #fff); border: 1px solid var(--hatch-widget-border, #999); border-radius: 10px; vertical-align: middle; }
 </style>
 </head>
 <body>
-<div class="titlebar"><h1>牌rad雀 (β) v0.9.3</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
+<div class="titlebar"><h1>牌rad雀 (β) v0.9.4</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
 <div id="settingsPanel" class="hidden"><div style="display:flex; gap:8px; margin-bottom:8px;"><button id="howtoBtn" onclick="toggleHowto()">遊び方</button><button id="debugBtn" onclick="toggleDebug()">デバッグモード： OFF</button></div><div id="howtoBox" class="hidden"><div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
     <h3 style="margin-top:2px;">遊び方（はじめての人向け）</h3>
     <p>上下に回すと別の数字に読める「アンビグラム数字」の牌で遊ぶ、2人対戦の麻雀風ゲームです。3つの組（順子か刻子）と雀頭1つ、合計11枚で和了です。</p>
