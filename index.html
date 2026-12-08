@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>アンビグラム麻雀 プロトタイプ</title>
+<title>牌rad雀（ぱいらっどじゃん）</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: sans-serif; margin: 0; padding: 10px; background: var(--hatch-widget-bg, #f4f1ea); color: var(--hatch-widget-text, #222); }
@@ -12,6 +12,7 @@
   .zone { background: var(--hatch-widget-surface, #fff); border: 1px solid var(--hatch-widget-border, #ccc); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
   .zone h2 { font-size: 13px; margin: 0 0 6px; color: var(--hatch-widget-muted, #666); }
   .tiles { display: flex; flex-wrap: wrap; gap: 4px; min-height: 52px; }
+  #comDiscards, #myDiscards { min-height: 164px; align-content: flex-start; }
   .tile { width: 40px; height: 50px; border-radius: 6px; border: 2px solid; background: #fff; color: #111; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: default; position: relative; user-select: none; }
   .tile .big { font-size: 22px; font-weight: bold; line-height: 1; }
   .tile .sub { font-size: 10px; color: #888; line-height: 1.2; }
@@ -46,6 +47,7 @@
   button { font-size: 14px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--hatch-widget-border, #999); background: var(--hatch-widget-surface, #fff); color: var(--hatch-widget-text, #222); cursor: pointer; }
   button.primary { background: #2255cc; color: #fff; border-color: #2255cc; }
   button.warn { background: #cc3322; color: #fff; border-color: #cc3322; }
+  button.pon { background: #e07b00; border-color: #e07b00; color: #fff; margin-left: auto; }
   button:disabled { opacity: .45; cursor: default; }
   #actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
   #log { font-size: 13px; max-height: 130px; overflow-y: auto; background: var(--hatch-widget-surface-muted, #eee); border-radius: 8px; padding: 6px 10px; }
@@ -62,7 +64,7 @@
   #settingsBtn { font-size: 20px; padding: 2px 12px; line-height: 1.2; }
   #settingsPanel { margin-bottom: 8px; }
   .riichi-stick { display: none; margin: 4px 0; }
-  .riichi-stick.on { display: block; }
+  .riichi-stick.on { display: flex; justify-content: center; }
   .stick { width: 64px; height: 12px; background: linear-gradient(#fbf7ea, #efe7cf); border: 1px solid #8a7f5c; border-radius: 6px; position: relative; }
   .stick::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; background: #cc3322; border-radius: 50%; }
   .popup-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 10; }
@@ -72,36 +74,39 @@
   .char-btn .cname { font-weight: bold; font-size: 15px; }
   .char-btn .cdesc { font-size: 12px; color: #666; }
   .char-btn .cico { flex: 0 0 auto; }
+  .name-row { display: flex; gap: 8px; align-items: center; margin: 2px 0 10px; font-size: 14px; }
+  .name-row input { flex: 1; font-size: 15px; padding: 8px; border-radius: 8px; border: 1px solid #999; min-width: 0; }
+  .win-lines { font-size: 15px; line-height: 1.9; }
+  .win-total { font-size: 19px; font-weight: bold; margin-top: 8px; }
+  #debugBtn { font-size: 12px; }
 </style>
 </head>
 <body>
-<div class="titlebar"><h1>アンビグラム麻雀 プロトタイプ v0.8.0（2人対戦・対COM）</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
-<div id="settingsPanel" class="hidden"><button id="debugBtn" onclick="toggleDebug()">デバッグモード： OFF</button></div>
-<div class="bar">
-  <span>山：<b id="wallCount">-</b>枚</span>
-  <span id="doraInd"></span>
-  <span id="turnInfo"></span>
-</div>
-<div id="scoreInfo">あなた：<span class="score" id="scoreP">0</span>点 ／ COM：<span class="score" id="scoreC">0</span>点</div>
-<details>
-  <summary>遊び方（はじめての人向け）</summary>
-  <div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
-    <p>回すと別の数字に読める「アンビグラム数字」の牌で遊ぶ、2人対戦の麻雀風ゲームです。3つの組（順子か刻子）と雀頭1つ、合計11枚で和了です。</p>
-    <h3>手番の動き</h3>
+<div class="titlebar"><h1>牌rad雀 (β) v0.9.0</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
+<div id="settingsPanel" class="hidden"><div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
+    <h3 style="margin-top:2px;">遊び方（はじめての人向け）</h3>
+    <p>上下に回すと別の数字に読める「アンビグラム数字」の牌で遊ぶ、2人対戦の麻雀風ゲームです。3つの組（順子か刻子）と雀頭1つ、合計11枚で和了です。</p>
+    <h3>あなたの手番にすること</h3>
     <ul>
-      <li>自分の手番では、どちらか1つだけできます。「ツモって1枚切る」か、「手牌の回転ペア牌を1枚読み替える（2と3、4と7、6と9）」。読み替えるとその手番は終わります。</li>
-      <li>順子は0から9の輪の上で作ります（890、901も順子です）。1つの組の中は同じ色でそろえます。色は組ごとに違っても構いません。0の牌は青と赤だけです。</li>
-      <li>鳴きはポンだけです（チーとカンはありません）。</li>
+      <li>手番では、次の2つのうち1つだけできます。①山から牌を1枚ツモり、手牌から1枚切る。②手牌の回転ペア牌を1枚、上下回転させる（読み替え）。②を選ぶと、その手番はそれで終わります。</li>
+      <li>聴牌したら、手番の最後に立直を宣言できます（宣言は取り消せません）。</li>
+      <li>相手の捨て牌と同じ数字を2枚持っていれば、ポンできます。鳴きはポンだけです。</li>
+    </ul>
+    <h3>使う牌</h3>
+    <ul>
+      <li>字形は7種類です。0・1・5・8は、上下回転しても同じ数字のままです。2と3、4と7、6と9は、上下回転で互いに入れ替わります。</li>
+      <li>色は黒・青・赤の3色で、組の色（スート）になります。0の牌だけは青と赤しかありません。</li>
+      <li>順子は0から9の輪の上で作ります（890、901も順子です）。1つの組の中は同じ色でそろえます。色は組ごとに違っても構いません。</li>
     </ul>
     <h3>牌の向き</h3>
     <ul>
-      <li>回転ペア牌の向きは、山の中ですでに決まっています。ツモった牌の向きは変えられません。変えたければ、読み替えの手番を使ってください。ただし和了牌だけは例外で、ツモ上がりの牌は裏返しの読みでも和了できます。立直の後も同じです（立直後は読み替えができないため）。</li>
+      <li>回転ペア牌の向きは、山の中ですでに決まっています。ツモった牌の向きは変えられません。変えたければ、読み替えの手番を使ってください。</li>
       <li>例外は配られた直後だけです。対局開始前に、手牌の向きをクリックで自由に決められます。</li>
-      <li>捨て牌の向きは、ロンではどちらに読んでも構いません（上がる瞬間だけは向きを問いません）。</li>
+      <li>和了牌だけは例外で、ツモでもロンでも、上下回転させたもう一方の読みで和了できます。捨て牌の向きは、ロンに関係しません。</li>
     </ul>
     <h3>立直（聴牌宣言）とロン</h3>
     <ul>
-      <li>相手の捨て牌で上がる（ロン）には、先に立直が必要です。宣言は自分の手番の最後に行い、取り消せません。宣言したときに切った牌は、横向きに倒して置かれます。</li>
+      <li>相手の捨て牌で上がる（ロン）には、先に立直が必要です。宣言したときに切った牌は、横向きに倒して置かれます。</li>
       <li>宣言後は手牌が固定されます。読み替えもポンもできず、ツモった牌を切るだけになります。待ちが変わることはありません。</li>
       <li>読み替えで手番を終えた場合も、聴牌していれば立直を宣言できます。その場合は捨て牌がないので、横向きになる牌はありません。</li>
       <li>立直の確認が出るのは、聴牌しているときだけです。</li>
@@ -111,10 +116,10 @@
       <li>点数は役の合計です。ツモ和了は合計点がそのまま自分に加算されます。ロンは合計点が自分に加算され、放銃した人が半分（切り上げ）を失います。</li>
       <li>対戦は4局で1周です。リザルト画面で「このままもう1周！」を選ぶと、得点を引き継いで8局まで続けられます。</li>
       <li>ドラは、表示牌の「次の数」と同じ色の牌です。回転ペアが表示牌のときは、両方の読みの次の数がドラになります。ドラ1枚につき1点です。</li>
-      <li>切っても聴牌を保てる牌には緑の枠が付きます。局が終わるとCOMの手牌が公開されます。</li>
+      <li>切っても聴牌を保てる牌には緑の枠が付きます。局が終わると相手の手牌が公開されます。</li>
     </ul>
     <h3>役</h3>
-    <table class="yaku">
+        <table class="yaku">
       <tr><th>役</th><th>点</th><th>条件</th></tr>
       <tr><td>和了（基本点）</td><td>1</td><td>上がると必ず付く</td></tr>
       <tr><td>立直</td><td>1</td><td>立直を宣言して上がる</td></tr>
@@ -137,27 +142,32 @@
       <tr><td>通貫彩一色</td><td>6</td><td>青だけ、または赤だけで0から9の全部を使う</td></tr>
       <tr><td>ドラ</td><td>1（1枚ごと）</td><td>表示牌の次の数で、同じ色の牌</td></tr>
     </table>
+    <h3>対戦相手</h3>
+    <p>対局のはじめに、対戦相手を選びます。はやては感情に左右されない速さ重視の相手で、ほかの5人（げんき・しずく・ひより・かんた・てんや）は、それぞれ喜び・悲しみ・恐れ・怒り・驚きのいずれかが上がりやすい性格です。ランダムを選ぶと6人の中からランダムに決まります。</p>
+    <h3>COMの感情</h3>
+    <p>COMには感情（Joy・Sad・Fear・Anger・Surprise、各0〜3段）があり、和了・放銃・立直・ポン・流局などで変わります。手牌の横のアイコンが今一番強い感情です。強さ（段数）は表示されません。喜びが最大になるとしばらく夢の手を追いやすくなり、悲しみが強いと夢を追わなくなり、恐れが強いと危険牌を避け、怒りが強いとポンを狙いやすくなります。感情が高ぶるほど、たまに最善でない牌を切ることもあります。</p>
   </div>
-  <h3>対戦相手</h3>
-  <p>対局のはじめに、対戦相手を選びます。せんせいは感情に左右されない速さ重視の相手で、ほかの5人はそれぞれ喜び・悲しみ・恐れ・怒り・驚きのいずれかが上がりやすい性格です。ランダムを選ぶと6人の中からランダムに決まります。</p>
-<h3>COMの感情</h3>
-  <p>COMには感情（Joy・Sad・Fear・Anger・Surprise、各0〜3段）があり、和了・放銃・立直・ポン・流局などで変わります。手牌の横のアイコンが今一番強い感情です。強さ（段数）は表示されません。喜びが最大になるとしばらく夢の手を追いやすくなり、悲しみが強いと夢を追わなくなり、恐れが強いと危険牌を避け、怒りが強いとポンを狙いやすくなります。感情が高ぶるほど、たまに最善でない牌を切ることもあります。</p>
-</details>
+  <p style="text-align:right; margin:8px 0 2px;"><button id="debugBtn" onclick="toggleDebug()">デバッグモード： OFF</button></p></div>
+<div class="bar">
+  <span>山：<b id="wallCount">-</b>枚</span>
+  <span id="doraInd"></span>
+  <span id="turnInfo"></span>
+</div>
+<div id="scoreInfo"><span id="scoreNameP">あなた</span>：<span class="score" id="scoreP">0</span>点 ／ <span id="scoreNameC">COM</span>：<span class="score" id="scoreC">0</span>点</div>
+
 
 <div class="zone">
-  <h2>COMの手牌 <span id="comEmo"></span> <span id="comName" class="note"></span></h2>
+  <h2><span id="comName"></span> <span id="comEmo"></span></h2>
   <div class="tiles" id="comHand"></div>
   <div id="comOpen"></div>
-  <h2 style="margin-top:8px;">COMの捨て牌</h2>
   <div class="tiles" id="comDiscards"></div>
   <div class="riichi-stick" id="comStick"><div class="stick"></div></div>
 </div>
 
 <div class="zone">
   <div class="riichi-stick" id="myStick"><div class="stick"></div></div>
-  <h2>あなたの捨て牌</h2>
   <div class="tiles" id="myDiscards"></div>
-  <h2 style="margin-top:8px;">あなたの手牌 <span class="note" id="handInfo"></span></h2>
+  <h2><span id="myName">あなた</span> <span class="note" id="handInfo"></span></h2>
   <div class="tiles" id="myHand"></div>
   <div id="myDrawn"></div>
   <div id="myOpen"></div>
@@ -166,7 +176,8 @@
 <div id="actions"></div>
 <div id="log" class="hidden"></div>
 
-<div id="charPopup" class="popup-overlay hidden"><div class="popup-card"><h2>対戦相手を選ぶ</h2><div id="charButtons"></div></div></div>
+<div id="charPopup" class="popup-overlay hidden"><div class="popup-card"><h2>対戦相手を選ぶ</h2><div class="name-row"><label for="playerNameInput">あなたの名前</label><input id="playerNameInput" type="text" maxlength="8" placeholder="あなた"></div><div id="charButtons"></div></div></div>
+<div id="winPopup" class="popup-overlay hidden"><div class="popup-card"><h2 id="winTitle"></h2><div class="win-lines" id="winLines"></div><div class="win-total" id="winTotal"></div><div class="note" id="winNote"></div><button class="primary" style="width:100%; margin-top:10px;" onclick="closeWinPopup()">閉じる</button></div></div>
 <script>
 // === LOGIC START ===
 const ROT = { '23': [2,3], '47': [4,7], '69': [6,9] };
@@ -749,12 +760,26 @@ function endHandWin(winner, loser, winType, result){
     }
   }
   G.lastWin = { winner, allTriplets: hasAllTripletDecomp(cc, wpl.open.length), total };
+  G.lastWinResult = result; G.lastWinType = winType;
   G.phase = 'over';
   sortHand(G.players[C]);
   log((winner === P ? 'あなた' : 'COM') + 'の和了！ ' + result.items.map(([n,p]) => n + ' ' + p).join('、') + ' ＝ '  + total + '点。' + (result.flippedWin ? '（ツモ牌は裏返しの読みで和了）' : '') + payMsg);
   render();
+  showWinPopup(winner, winType, result);
   afterHand();
 }
+function showWinPopup(winner, winType, result){
+  const title = document.getElementById('winTitle');
+  if (title) title.textContent = (winner === P ? playerName : cName()) + 'の' + (winType === 'tsumo' ? 'ツモ和了' : 'ロン和了');
+  const lines = document.getElementById('winLines');
+  if (lines) lines.innerHTML = result.items.map(function(it){ return it[0] + '：' + it[1] + '点'; }).join('<br>');
+  const tot = document.getElementById('winTotal');
+  if (tot) tot.textContent = '合計：' + result.total + '点';
+  const note = document.getElementById('winNote');
+  if (note) note.textContent = result.flippedWin ? 'ツモ牌は上下回転させた読みで和了' : '';
+  setHidden(document.getElementById('winPopup'), false);
+}
+function closeWinPopup(){ setHidden(document.getElementById('winPopup'), true); }
 function endHandDraw(){
   G.phase = 'over';
   sortHand(G.players[C]);
@@ -928,7 +953,7 @@ function ponPrompt(tile){
     G.phase = 'prompt';
     render();
     showActions([
-      { label: 'ポンする（' + CNAMES[tile.color] + info.number + '）', primary: true, fn: () => playerPon(tile, info) },
+      { label: 'ポンする（' + CNAMES[tile.color] + info.number + '）', cls: 'pon', fn: () => playerPon(tile, info) },
       { label: 'ポンしない', fn: () => { hideActions(); G.turn = P; playerTurnStart(); } },
     ]);
     return;
@@ -998,15 +1023,20 @@ function emoIconHTML(){
   return EMO_SVG[top.key];
 }
 const CHARACTERS = {
-  sensei: { name: 'せんせい', desc: '感情に左右されない。速さ重視。', emo: null },
-  gokigen: { name: 'ごきげん', desc: '喜びが上がりやすい。', emo: 'joy' },
-  kanashimi: { name: 'かなしみ', desc: '悲しみが上がりやすい。', emo: 'sad' },
-  kowagari: { name: 'こわがり', desc: '恐れが上がりやすい。', emo: 'fear' },
-  punsuka: { name: 'ぷんすか', desc: '怒りが上がりやすい。', emo: 'anger' },
-  bikkuri: { name: 'びっくり', desc: '驚きが上がりやすい。', emo: 'surprise' },
+  sensei: { name: 'はやて', desc: '感情に左右されない。速さ重視。', emo: null },
+  gokigen: { name: 'げんき', desc: '喜びが上がりやすい。', emo: 'joy' },
+  kanashimi: { name: 'しずく', desc: '悲しみが上がりやすい。', emo: 'sad' },
+  kowagari: { name: 'ひより', desc: '恐れが上がりやすい。', emo: 'fear' },
+  punsuka: { name: 'かんた', desc: '怒りが上がりやすい。', emo: 'anger' },
+  bikkuri: { name: 'てんや', desc: '驚きが上がりやすい。', emo: 'surprise' },
 };
 const CHAR_ORDER = ['sensei', 'gokigen', 'kanashimi', 'kowagari', 'punsuka', 'bikkuri'];
 let chosenChar = null;
+let playerName = 'あなた';
+function loadPlayerName(){ try { const v = localStorage.getItem('pairad_name'); if (v) playerName = String(v).slice(0, 8) || 'あなた'; } catch(e){} }
+function savePlayerName(){ try { localStorage.setItem('pairad_name', playerName); } catch(e){} }
+loadPlayerName();
+function cName(){ return (typeof G !== 'undefined' && G && G.comChar) ? CHARACTERS[G.comChar].name : 'COM'; }
 let debugMode = false;
 function gainForChar(id){
   const g = { joy:1, sad:1, fear:1, anger:1, surprise:1 };
@@ -1040,9 +1070,13 @@ function buildCharPopup(){
 }
 function showCharPopup(){
   buildCharPopup();
+  const inp = document.getElementById('playerNameInput');
+  if (inp && playerName !== 'あなた') inp.value = playerName;
   setHidden(document.getElementById('charPopup'), false);
 }
 function pickCharacter(id){
+  const inp = document.getElementById('playerNameInput');
+  if (inp && typeof inp.value === 'string'){ const v = inp.value.trim().slice(0, 8); playerName = v || 'あなた'; savePlayerName(); }
   if (id === 'random') id = CHAR_ORDER[Math.floor(Math.random() * CHAR_ORDER.length)];
   chosenChar = id;
   setHidden(document.getElementById('charPopup'), true);
@@ -1377,8 +1411,11 @@ function render(){
   const ind = document.getElementById('doraInd'); ind.innerHTML = '';
   if (G.indicator) ind.appendChild(tileEl(G.indicator, { small: true }));
   document.getElementById('scoreP').textContent = P0.score;
+  const snp = document.getElementById('scoreNameP'); if (snp) snp.textContent = playerName;
+  const snc = document.getElementById('scoreNameC'); if (snc) snc.textContent = cName();
+  const mn = document.getElementById('myName'); if (mn) mn.textContent = playerName;
   document.getElementById('scoreC').textContent = C0.score;
-  document.getElementById('turnInfo').textContent = G.phase === 'over' ? '局終了' : (G.turn === P ? 'あなたの番' : 'COMの番');
+  document.getElementById('turnInfo').textContent = G.phase === 'over' ? '局終了' : (G.turn === P ? playerName + 'の番' : cName() + 'の番');
   document.getElementById('comStick').className = 'riichi-stick' + (C0.riichi ? ' on' : '');
   document.getElementById('comName').textContent = G.comChar ? CHARACTERS[G.comChar].name : '';
   document.getElementById('comEmo').innerHTML = emoIconHTML();
@@ -1454,6 +1491,7 @@ function showActions(list){
     b.textContent = a.label;
     if (a.primary) b.className = 'primary';
     if (a.warn) b.className = 'warn';
+    if (a.cls) b.className = (b.className + ' ' + a.cls).trim();
     b.onclick = a.fn;
     el.appendChild(b);
   }
