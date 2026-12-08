@@ -83,7 +83,7 @@
 </style>
 </head>
 <body>
-<div class="titlebar"><h1>牌rad雀 (β) v0.9.2</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
+<div class="titlebar"><h1>牌rad雀 (β) v0.9.3</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
 <div id="settingsPanel" class="hidden"><div style="display:flex; gap:8px; margin-bottom:8px;"><button id="howtoBtn" onclick="toggleHowto()">遊び方</button><button id="debugBtn" onclick="toggleDebug()">デバッグモード： OFF</button></div><div id="howtoBox" class="hidden"><div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
     <h3 style="margin-top:2px;">遊び方（はじめての人向け）</h3>
     <p>上下に回すと別の数字に読める「アンビグラム数字」の牌で遊ぶ、2人対戦の麻雀風ゲームです。3つの組（順子か刻子）と雀頭1つ、合計11枚で和了です。</p>
@@ -178,7 +178,7 @@
 <div id="log" class="hidden"></div>
 
 <div id="charPopup" class="popup-overlay hidden"><div class="popup-card"><h2>対戦相手を選ぶ</h2><div class="name-row"><label for="playerNameInput">あなたの名前</label><input id="playerNameInput" type="text" maxlength="8" placeholder="あなた"></div><div id="charButtons"></div></div></div>
-<div id="winPopup" class="popup-overlay hidden"><div class="popup-card"><h2 id="winTitle"></h2><div class="win-lines" id="winLines"></div><div class="win-total" id="winTotal"></div><div class="note" id="winNote"></div><button class="primary" style="width:100%; margin-top:10px;" onclick="closeWinPopup()">閉じる</button></div></div>
+<div id="winPopup" class="popup-overlay hidden"><div class="popup-card"><h2 id="winTitle"></h2><div class="tiles" id="winTiles" style="margin: 4px 0 8px;"></div><div class="win-lines" id="winLines"></div><div class="win-total" id="winTotal"></div><div class="note" id="winNote"></div><button class="primary" style="width:100%; margin-top:10px;" onclick="closeWinPopup()">閉じる</button></div></div>
 <script>
 // === LOGIC START ===
 const ROT = { '23': [2,3], '47': [4,7], '69': [6,9] };
@@ -634,6 +634,7 @@ function log(msg){
 }
 function startHand(){
   comSayClear();
+  if (G) G.winTile = null;
   if (!chosenChar){ showCharPopup(); return; }
   const keepP = G ? G.players[P].score : 0, keepC = G ? G.players[C].score : 0;
   const dealer = G ? 1 - G.dealer : P;
@@ -718,6 +719,7 @@ function ponInfo(pl, tile){
   return null;
 }
 function endHandWin(winner, loser, winType, result){
+  comSayClear();
   const total = result.total;
   let payMsg;
   if (winType === 'tsumo'){
@@ -767,6 +769,11 @@ function endHandWin(winner, loser, winType, result){
   sortHand(G.players[C]);
   log((winner === P ? 'あなた' : 'COM') + 'の和了！ ' + result.items.map(([n,p]) => n + ' ' + p).join('、') + ' ＝ '  + total + '点。' + (result.flippedWin ? '（ツモ牌は裏返しの読みで和了）' : '') + payMsg);
   render();
+  let wt = null;
+  if (winType === 'ron'){ const ds = G.players[loser].discards; wt = ds[ds.length - 1] || null; }
+  else if (winner === P){ wt = G.drawnTile || null; }
+  else { wt = G.winTile || null; }
+  G.lastWinView = { hand: wpl.hand.slice(), open: wpl.open.slice(), winTile: wt, flipped: !!result.flippedWin };
   showWinPopup(winner, winType, result);
   afterHand();
 }
@@ -777,12 +784,15 @@ function showWinPopup(winner, winType, result){
   if (lines) lines.innerHTML = result.items.map(function(it){ return it[0].replace(/（[^）]*）/g, '') + '：' + it[1] + '点'; }).join('<br>');
   const tot = document.getElementById('winTotal');
   if (tot) tot.textContent = '合計：' + result.total + '点';
+  const wb = document.getElementById('winTiles');
+  if (wb){ wb.innerHTML = ''; const v = G.lastWinView; if (v){ for (const t of v.hand){ if (v.winTile && t === v.winTile) continue; wb.appendChild(tileEl(t, { small: true })); } for (const s of v.open){ const g = document.createElement('span'); g.className = 'openset'; for (const t of s.tiles) g.appendChild(tileEl(t, { small: true })); wb.appendChild(g); } if (v.winTile){ let disp = v.winTile; if (v.flipped && isRot(disp.type)) disp = Object.assign({}, disp, { reading: partnerOf(disp.type, disp.reading) }); const el = tileEl(disp, { small: true }); if (el.style) el.style.marginLeft = '10px'; wb.appendChild(el); } } }
   const note = document.getElementById('winNote');
   if (note) note.textContent = result.flippedWin ? 'ツモ牌は上下回転させた読みで和了' : '';
   setHidden(document.getElementById('winPopup'), false);
 }
 function closeWinPopup(){ setHidden(document.getElementById('winPopup'), true); }
 function endHandDraw(){
+  comSayClear();
   G.phase = 'over';
   sortHand(G.players[C]);
   emoRaise(G.comEmo, 'sad', 1);
@@ -861,7 +871,7 @@ function comTurnSpeed(){
   if (pl.riichi){
     const t = G.wall.pop(); pl.hand.push(t); sortHand(pl);
     const win = canTsumo(pl, t);
-    if (win){ endHandWin(C, P, 'tsumo', win); return; }
+    if (win){ G.winTile = t; endHandWin(C, P, 'tsumo', win); return; }
     doDiscard(pl, t);
     log('COMはツモ切り（' + CNAMES[t.color] + t.reading + '）');
     cleanupIppatsu(pl);
@@ -899,7 +909,7 @@ function comTurnSpeed(){
   pl.hand.push(t);
   sortHand(pl);
   const win = canTsumo(pl, t);
-  if (win){ endHandWin(C, P, 'tsumo', win); return; }
+  if (win){ G.winTile = t; endHandWin(C, P, 'tsumo', win); return; }
   const choice = chooseDiscard(pl);
   const pick = comPickDiscard(pl, choice.tile, visibleTypeCounts(pl));
   doDiscard(pl, pick);
@@ -955,7 +965,7 @@ function ponPrompt(tile){
     G.phase = 'prompt';
     render();
     showActions([
-      { label: 'ポンする（' + CNAMES[tile.color] + info.number + '）', cls: 'pon', fn: () => playerPon(tile, info) },
+      { label: 'ポン（' + CNAMES[tile.color] + info.number + '）', cls: 'pon', fn: () => playerPon(tile, info) },
       { label: 'ポンしない', fn: () => { hideActions(); G.turn = P; playerTurnStart(); } },
     ]);
     return;
@@ -978,7 +988,7 @@ function playerPon(tile, info){
 }
 function showPonDiscardActions(){
   const sel = selectedTile();
-  showActions([{ label: sel ? ('選択した牌を切る（' + CNAMES[sel.color] + sel.reading + '）') : '切る牌を選んでください', primary: !!sel, fn: cutSelected }]);
+  showActions([{ label: sel ? ('切る（' + CNAMES[sel.color] + sel.reading + '）') : '切る牌を選んでください', primary: !!sel, fn: cutSelected }]);
 }
 function comPickDiscard(pl, bestTile, vis){
   const emo = G.comEmo;
@@ -1132,7 +1142,7 @@ function comTurnTarget(){
   if (pl.riichi){
     const t = G.wall.pop(); pl.hand.push(t); sortHand(pl);
     const win = canTsumo(pl, t);
-    if (win){ endHandWin(C, P, 'tsumo', win); return; }
+    if (win){ G.winTile = t; endHandWin(C, P, 'tsumo', win); return; }
     doDiscard(pl, t);
     log('COMはツモ切り（' + CNAMES[t.color] + t.reading + '）');
     cleanupIppatsu(pl);
@@ -1176,7 +1186,7 @@ function comTurnTarget(){
   pl.hand.push(t);
   sortHand(pl);
   const win = canTsumo(pl, t);
-  if (win){ endHandWin(C, P, 'tsumo', win); return; }
+  if (win){ G.winTile = t; endHandWin(C, P, 'tsumo', win); return; }
   const choice = comPickDiscard(pl, targetDiscard(pl, target.id, vis), vis);
   doDiscard(pl, choice);
   log('COMは' + CNAMES[choice.color] + choice.reading + 'を切った');
@@ -1238,7 +1248,6 @@ function resolveComResponse(tile){
   setTimeout(comTurn, 600);
 }
 function playerTurnStart(){
-  comSayClear();
   if (G.phase === 'over') return;
   const pl = G.players[P];
   if (G.wall.length === 0){ endHandDraw(); return; }
@@ -1257,6 +1266,7 @@ function playerTurnStart(){
   ]);
 }
 function playerRiichiDraw(){
+  comSayClear();
   const pl = G.players[P];
   if (G.wall.length === 0){ endHandDraw(); return; }
   const t = G.wall.pop();
@@ -1273,7 +1283,7 @@ function showRiichiDrawActions(t){
   const win = canTsumo(pl, t);
   if (win) acts.push({ label: 'ツモ和了（' + win.total + '点）', primary: true, fn: () => endHandWin(P, C, 'tsumo', win) });
   const sel = selectedTile();
-  acts.push({ label: sel ? ('選択した牌を切る（' + CNAMES[sel.color] + sel.reading + '）') : '切る牌を選んでください', primary: !win, fn: cutSelected });
+  acts.push({ label: sel ? ('切る（' + CNAMES[sel.color] + sel.reading + '）') : '切る牌を選んでください', primary: !win, fn: cutSelected });
   showActions(acts);
 }
 function playerRiichiDiscardTile(tile){
@@ -1287,6 +1297,7 @@ function playerRiichiDiscardTile(tile){
   setTimeout(() => resolveComResponse(tile), 500);
 }
 function playerDraw(){
+  comSayClear();
   const pl = G.players[P];
   if (G.wall.length === 0){ endHandDraw(); return; }
   G.freeArrange = false;
@@ -1304,10 +1315,11 @@ function showDrawActions(t){
   const win = canTsumo(pl, t);
   if (win) acts.push({ label: 'ツモ和了（' + win.total + '点）', primary: true, fn: () => endHandWin(P, C, 'tsumo', win) });
   const sel = selectedTile();
-  acts.push({ label: sel ? ('選択した牌を切る（' + CNAMES[sel.color] + sel.reading + '）') : '切る牌を選んでください', primary: !win, fn: cutSelected });
+  acts.push({ label: sel ? ('切る（' + CNAMES[sel.color] + sel.reading + '）') : '切る牌を選んでください', primary: !win, fn: cutSelected });
   showActions(acts);
 }
 function playerFlip(){
+  comSayClear();
   const pl = G.players[P];
   const t = pl.hand.find(x => x.id === G.selected);
   if (!t || !isRot(t.type)){ log('読み替える回転ペア牌をクリックで選んでください'); return; }
