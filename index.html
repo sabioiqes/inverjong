@@ -92,8 +92,8 @@
 </style>
 </head>
 <body>
-<div class="titlebar"><h1>牌rad雀 (β) v0.10.2</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
-<style id="themeStyle"></style><div id="settingsPanel" class="hidden"><div style="display:flex; gap:8px; margin-bottom:8px;"><button id="howtoBtn" onclick="toggleHowto()">遊び方</button><button id="themeBtn" onclick="toggleTheme()">テーマ</button><button id="debugBtn" onclick="toggleDebug()">デバッグモード： OFF</button></div><div id="themeBox" class="hidden"><div id="themeUI" style="text-align:left; max-width:640px; margin:6px auto;"></div></div><div id="howtoBox" class="hidden"><div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
+<div class="titlebar"><h1>牌rad雀 (β) v0.11.0</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
+<style id="themeStyle"></style><div id="settingsPanel" class="hidden"><div style="display:flex; gap:8px; margin-bottom:8px;"><button id="howtoBtn" onclick="toggleHowto()">遊び方</button><button id="themeBtn" onclick="toggleTheme()">テーマ</button><button id="soundBtn" onclick="toggleSound()">音量</button><button id="debugBtn" onclick="toggleDebug()">デバッグモード： OFF</button></div><div id="themeBox" class="hidden"><div id="themeUI" style="text-align:left; max-width:640px; margin:6px auto;"></div></div><div id="soundBox" class="hidden"><div id="soundUI" style="text-align:left; max-width:640px; margin:6px auto;"></div></div><div id="howtoBox" class="hidden"><div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
     <h3 style="margin-top:2px;">遊び方（はじめての人向け）</h3>
     <p>上下に回すと別の数字に読める「アンビグラム数字」の牌で遊ぶ、2人対戦の麻雀風ゲームです。3つの組（順子か刻子）と雀頭1つ、合計11枚で和了です。</p>
     <h3>あなたの手番にすること</h3>
@@ -730,6 +730,7 @@ function ponInfo(pl, tile){
 }
 function endHandWin(winner, loser, winType, result){
   comSayClear();
+  playSE('win');
   const total = result.total;
   let payMsg;
   if (winType === 'tsumo'){
@@ -803,6 +804,7 @@ function showWinPopup(winner, winType, result){
 function closeWinPopup(){ setHidden(document.getElementById('winPopup'), true); }
 function endHandDraw(){
   comSayClear();
+  playSE('draw');
   G.phase = 'over';
   sortHand(G.players[C]);
   emoRaise(G.comEmo, 'sad', 1);
@@ -864,6 +866,7 @@ function chooseDiscard(pl){
 }
 function removeFromHand(pl, tile){ pl.hand.splice(pl.hand.indexOf(tile), 1); }
 function doDiscard(pl, tile){
+  playSE('discard');
   removeFromHand(pl, tile);
   pl.discards.push(tile);
   sortHand(pl);
@@ -879,7 +882,7 @@ function comTurnSpeed(){
   render();
   if (G.wall.length === 0){ endHandDraw(); return; }
   if (pl.riichi){
-    const t = G.wall.pop(); pl.hand.push(t); sortHand(pl);
+    const t = G.wall.pop(); playSE('tsumo'); pl.hand.push(t); sortHand(pl);
     const win = canTsumo(pl, t);
     if (win){ G.winTile = t; endHandWin(C, P, 'tsumo', win); return; }
     doDiscard(pl, t);
@@ -909,13 +912,13 @@ function comTurnSpeed(){
       const t = bestFlip.tile;
       t.reading = partnerOf(t.type, t.reading);
       sortHand(pl);
-      log('COMは読み替え（' + CNAMES[t.color] + 'の牌を' + t.reading + 'に）'); comSay('牌を1つ回転させたよ');
+      log('COMは読み替え（' + CNAMES[t.color] + 'の牌を' + t.reading + 'に）'); comSay('牌を1つ回転させたよ'); playSE('flip');
       comEndOfTurn();
       return;
     }
   }
   // draw
-  const t = G.wall.pop();
+  const t = G.wall.pop(); playSE('tsumo');
   pl.hand.push(t);
   sortHand(pl);
   const win = canTsumo(pl, t);
@@ -932,7 +935,7 @@ function comAfterDiscard(tile){
     pl.riichi = true; pl.ippatsu = true; pl.ippatsuFresh = true;
     pl.daburi = pl.turnsTaken === 0 && pl.open.length === 0;
     tile.sideways = true;
-    log('COMが' + (pl.daburi ? 'ダブル立直' : '立直') + 'を宣言した');
+    log('COMが' + (pl.daburi ? 'ダブル立直' : '立直') + 'を宣言した'); playSE('riichi');
   }
   pl.turnsTaken++;
   cleanupIppatsu(pl);
@@ -944,7 +947,7 @@ function comEndOfTurn(){
   if (!pl.riichi && handShanten(pl) === 0){
     pl.riichi = true; pl.ippatsu = true; pl.ippatsuFresh = true;
     pl.daburi = pl.turnsTaken === 0 && pl.open.length === 0;
-    log('COMが' + (pl.daburi ? 'ダブル立直' : '立直') + 'を宣言した');
+    log('COMが' + (pl.daburi ? 'ダブル立直' : '立直') + 'を宣言した'); playSE('riichi');
   }
   pl.turnsTaken++;
   cleanupIppatsu(pl);
@@ -991,6 +994,7 @@ function playerPon(tile, info){
   pl.open.push({ color: tile.color, number: info.number, tiles: info.tiles.concat([tile]) });
   emoRaise(G.comEmo, 'anger', 1);
   log('あなたはポン（' + CNAMES[tile.color] + info.number + '）');
+  playSE('pon');
   G.phase = 'playerPonDiscard';
   G.selected = null;
   render();
@@ -1247,6 +1251,118 @@ function toggleBack(id){
   else { THEME.backs.push(id); if (THEME.backs.length > 2) THEME.backs.shift(); }
   saveTheme(); applyTheme(); buildThemeUI(); render();
 }
+let SOUND = { volume: 0.5, mute: false, set: 1 };
+let AC = null, masterGain = null, noiseBuf = null;
+function audioInit(){
+  if (AC){ if (AC.state === 'suspended' && AC.resume) AC.resume(); return; }
+  const Ctx = (typeof window !== 'undefined') && (window.AudioContext || window.webkitAudioContext);
+  if (!Ctx) return;
+  AC = new Ctx();
+  masterGain = AC.createGain();
+  masterGain.gain.value = SOUND.mute ? 0 : SOUND.volume;
+  masterGain.connect(AC.destination);
+  const len = Math.floor(AC.sampleRate * 0.2);
+  noiseBuf = AC.createBuffer(1, len, AC.sampleRate);
+  const ch = noiseBuf.getChannelData(0);
+  for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+}
+function tone(freq, t0, dur, type, gain){
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(gain, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(masterGain);
+  o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function clack(t0, freq, gain, dur){
+  const srcN = AC.createBufferSource(); srcN.buffer = noiseBuf;
+  const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 6;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(gain, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  srcN.connect(bp); bp.connect(g); g.connect(masterGain);
+  srcN.start(t0); srcN.stop(t0 + dur + 0.02);
+  tone(freq * 1.5, t0, dur * 1.6, 'sine', gain * 0.35);
+}
+const SE_SETS = {
+  1: {
+    tsumo: (t) => clack(t, 2600, 0.25, 0.05),
+    discard: (t) => clack(t, 1800, 0.5, 0.07),
+    flip: (t) => { clack(t, 3000, 0.22, 0.04); clack(t + 0.07, 2400, 0.22, 0.04); },
+    pon: (t) => { clack(t, 1500, 0.5, 0.07); clack(t + 0.1, 1500, 0.5, 0.07); },
+    riichi: (t) => { clack(t, 2000, 0.45, 0.07); tone(1568, t + 0.02, 0.35, 'sine', 0.18); tone(2093, t + 0.1, 0.4, 'sine', 0.14); },
+    win: (t) => [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, t + i * 0.09, 0.4, 'sine', 0.2)),
+    draw: (t) => { tone(196, t, 0.35, 'sine', 0.25); clack(t, 700, 0.2, 0.1); },
+  },
+  2: {
+    tsumo: (t) => tone(880, t, 0.07, 'square', 0.12),
+    discard: (t) => tone(587, t, 0.08, 'square', 0.14),
+    flip: (t) => { tone(740, t, 0.05, 'square', 0.1); tone(988, t + 0.06, 0.05, 'square', 0.1); },
+    pon: (t) => { tone(659, t, 0.07, 'square', 0.14); tone(659, t + 0.1, 0.07, 'square', 0.14); },
+    riichi: (t) => { tone(988, t, 0.12, 'triangle', 0.2); tone(1319, t + 0.1, 0.25, 'triangle', 0.2); },
+    win: (t) => [784, 988, 1175, 1568].forEach((f, i) => tone(f, t + i * 0.09, 0.3, 'square', 0.12)),
+    draw: (t) => { tone(392, t, 0.15, 'triangle', 0.18); tone(262, t + 0.14, 0.3, 'triangle', 0.18); },
+  },
+};
+function playSE(name){
+  if (!AC || SOUND.mute) return;
+  const set = SE_SETS[SOUND.set] || SE_SETS[1];
+  if (set[name]) set[name](AC.currentTime);
+}
+function saveSound(){ try { localStorage.setItem('pairad_sound', JSON.stringify(SOUND)); } catch (e) {} }
+function loadSound(){
+  try {
+    const raw = localStorage.getItem('pairad_sound');
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    if (s && typeof s === 'object'){
+      if (typeof s.volume === 'number') SOUND.volume = Math.min(1, Math.max(0, s.volume));
+      SOUND.mute = !!s.mute;
+      if (s.set === 1 || s.set === 2) SOUND.set = s.set;
+    }
+  } catch (e) {}
+}
+function applySound(){ if (masterGain) masterGain.gain.value = SOUND.mute ? 0 : SOUND.volume; }
+function toggleSound(){
+  const b = document.getElementById('soundBox');
+  setHidden(b, !(b.className || '').includes('hidden'));
+  if (!(b.className || '').includes('hidden')) buildSoundUI();
+}
+function buildSoundUI(){
+  const box = document.getElementById('soundUI');
+  if (!box) return;
+  box.innerHTML = '';
+  const mkRow = (label) => {
+    const h = document.createElement('div');
+    h.textContent = label;
+    h.className = 'theme-label';
+    box.appendChild(h);
+    const row = document.createElement('div');
+    row.className = 'theme-row';
+    box.appendChild(row);
+    return row;
+  };
+  const rowSet = mkRow('効果音');
+  [[1, 'SE1（樹脂）'], [2, 'SE2（電子音）']].forEach(([id, label]) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (SOUND.set === id) b.className = 'primary';
+    b.onclick = () => { SOUND.set = id; saveSound(); buildSoundUI(); audioInit(); playSE('discard'); };
+    rowSet.appendChild(b);
+  });
+  const rowVol = mkRow('音量');
+  const slider = document.createElement('input');
+  slider.type = 'range'; slider.min = '0'; slider.max = '100';
+  slider.value = String(Math.round(SOUND.volume * 100));
+  slider.oninput = () => { SOUND.volume = Number(slider.value) / 100; applySound(); saveSound(); };
+  slider.onchange = () => { audioInit(); playSE('discard'); };
+  rowVol.appendChild(slider);
+  const muteBtn = document.createElement('button');
+  muteBtn.textContent = 'ミュート： ' + (SOUND.mute ? 'ON' : 'OFF');
+  if (SOUND.mute) muteBtn.className = 'primary';
+  muteBtn.onclick = () => { SOUND.mute = !SOUND.mute; saveSound(); applySound(); buildSoundUI(); };
+  rowVol.appendChild(muteBtn);
+}
 function toggleHowto(){
   const b = document.getElementById('howtoBox');
   setHidden(b, !(b.className || '').includes('hidden'));
@@ -1289,7 +1405,7 @@ function comTurnTarget(){
   render();
   if (G.wall.length === 0){ endHandDraw(); return; }
   if (pl.riichi){
-    const t = G.wall.pop(); pl.hand.push(t); sortHand(pl);
+    const t = G.wall.pop(); playSE('tsumo'); pl.hand.push(t); sortHand(pl);
     const win = canTsumo(pl, t);
     if (win){ G.winTile = t; endHandWin(C, P, 'tsumo', win); return; }
     doDiscard(pl, t);
@@ -1326,12 +1442,12 @@ function comTurnTarget(){
       const t = bestFlip.tile;
       t.reading = partnerOf(t.type, t.reading);
       sortHand(pl);
-      log('COMは読み替え（' + CNAMES[t.color] + 'の牌を' + t.reading + 'に）'); comSay('牌を1つ回転させたよ');
+      log('COMは読み替え（' + CNAMES[t.color] + 'の牌を' + t.reading + 'に）'); comSay('牌を1つ回転させたよ'); playSE('flip');
       comEndOfTurn();
       return;
     }
   }
-  const t = G.wall.pop();
+  const t = G.wall.pop(); playSE('tsumo');
   pl.hand.push(t);
   sortHand(pl);
   const win = canTsumo(pl, t);
@@ -1360,7 +1476,7 @@ function resolveComResponse(tile){
           const choiceT = targetDiscard(com, curT.id, visT);
           G.players[P].discards.splice(G.players[P].discards.indexOf(tile), 1);
           doDiscard(com, choiceT);
-          log('COMはポン（' + CNAMES[tile.color] + infoT.number + '）して' + CNAMES[choiceT.color] + choiceT.reading + 'を切った');
+          log('COMはポン（' + CNAMES[tile.color] + infoT.number + '）して' + CNAMES[choiceT.color] + choiceT.reading + 'を切った'); playSE('pon');
           render();
           setTimeout(() => resolvePlayerResponse(choiceT), 500);
           return;
@@ -1384,7 +1500,7 @@ function resolveComResponse(tile){
     if (postSh < curSh || (G.comEmo.anger >= 2 && postSh <= curSh)){
       G.players[P].discards.splice(G.players[P].discards.indexOf(tile), 1);
       doDiscard(com, choice.tile);
-      log('COMはポン（' + CNAMES[tile.color] + info.number + '）して' + CNAMES[choice.tile.color] + choice.tile.reading + 'を切った');
+      log('COMはポン（' + CNAMES[tile.color] + info.number + '）して' + CNAMES[choice.tile.color] + choice.tile.reading + 'を切った'); playSE('pon');
       render();
       setTimeout(() => resolvePlayerResponse(choice.tile), 500);
       return;
@@ -1418,7 +1534,7 @@ function playerRiichiDraw(){
   comSayClear();
   const pl = G.players[P];
   if (G.wall.length === 0){ endHandDraw(); return; }
-  const t = G.wall.pop();
+  const t = G.wall.pop(); playSE('tsumo');
   pl.hand.push(t); sortHand(pl);
   G.drawnTile = t;
   G.selected = t.id;
@@ -1450,7 +1566,7 @@ function playerDraw(){
   const pl = G.players[P];
   if (G.wall.length === 0){ endHandDraw(); return; }
   G.freeArrange = false;
-  const t = G.wall.pop();
+  const t = G.wall.pop(); playSE('tsumo');
   pl.hand.push(t); sortHand(pl);
   G.drawnTile = t;
   G.selected = t.id;
@@ -1476,6 +1592,7 @@ function playerFlip(){
   t.reading = partnerOf(t.type, t.reading);
   sortHand(pl);
   log('あなたは読み替え（' + CNAMES[t.color] + 'の牌を' + t.reading + 'に）');
+  playSE('flip');
   hideActions();
   declarationStep(null);
 }
@@ -1526,6 +1643,7 @@ function doDeclare(tenpai, discardedTile, daburi){
   emoRaise(G.comEmo, 'fear', daburi ? 2 : 1);
   if (discardedTile) discardedTile.sideways = true;
   log(tenpai ? ('あなたは' + (daburi ? 'ダブル立直' : '立直') + 'を宣言した') : 'あなたは聴牌でないのに宣言した（この局は和了できない）');
+  if (tenpai) playSE('riichi');
 }
 function afterDeclare(discardedTile){
   render();
@@ -1678,6 +1796,8 @@ function hideActions(){ document.getElementById('actions').innerHTML = ''; }
 // === UI END ===
 loadTheme();
 applyTheme();
+loadSound();
+if (document.addEventListener) document.addEventListener('pointerdown', audioInit);
 startHand();
 </script>
 </body>
