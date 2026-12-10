@@ -91,7 +91,7 @@
 </style>
 </head>
 <body>
-<div class="titlebar"><h1>牌rad雀 (β) v0.10.0</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
+<div class="titlebar"><h1>牌rad雀 (β) v0.10.1</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
 <style id="themeStyle"></style><div id="settingsPanel" class="hidden"><div style="display:flex; gap:8px; margin-bottom:8px;"><button id="howtoBtn" onclick="toggleHowto()">遊び方</button><button id="themeBtn" onclick="toggleTheme()">テーマ</button><button id="debugBtn" onclick="toggleDebug()">デバッグモード： OFF</button></div><div id="themeBox" class="hidden"><div id="themeUI" style="text-align:left; max-width:640px; margin:6px auto;"></div></div><div id="howtoBox" class="hidden"><div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
     <h3 style="margin-top:2px;">遊び方（はじめての人向け）</h3>
     <p>上下に回すと別の数字に読める「アンビグラム数字」の牌で遊ぶ、2人対戦の麻雀風ゲームです。3つの組（順子か刻子）と雀頭1つ、合計11枚で和了です。</p>
@@ -1149,8 +1149,9 @@ function applyTheme(){
   const tbl = TABLE_DEFS.find(t => t.id === THEME.table) || TABLE_DEFS[0];
   let css;
   if (THEME.dark){
-    css = 'body { background: ' + tbl.dark + '; color: #eeeeee; }'
-      + '.bar, .zone { background: #1e1e24; border-color: #4a4a55; color: #eeeeee; }'
+    css = 'body { background: #17171b; color: #eeeeee; }'
+      + '.bar, .zone { background: ' + tbl.dark + '; border-color: #4a4a55; color: #eeeeee; }'
+      + '.zone .dlabel { color: #bbbbbb; }'
       + '#log { background: #26262e; color: #eeeeee; }'
       + '.popup-card { background: #232329; color: #eeeeee; }'
       + 'button { background: #2b2b34; color: #eeeeee; border-color: #55555f; }'
@@ -1160,8 +1161,8 @@ function applyTheme(){
       + 'table.yaku th { background: #33333c; }'
       + '.tile { background: #151515; }';
   } else {
-    css = 'body { background: ' + tbl.light + '; color: #ffffff; }'
-      + '.bar, .zone { color: #222222; }'
+    css = '.bar, .zone { background: ' + tbl.light + '; color: #ffffff; }'
+      + '.zone .dlabel { color: #dddddd; }'
       + '.popup-card { color: #222222; }'
       + '.tile { background: #ffffff; }';
   }
@@ -1227,7 +1228,7 @@ function buildThemeUI(){
     const pair = THEME.dark ? s.dark : s.light;
     mkBtn(rowSet, s.name, THEME.set === i, () => { THEME.set = i; saveTheme(); applyTheme(); buildThemeUI(); render(); }, pair);
   });
-  const rowBack = mkRow('牌の背中（最大2つ、2つで交互）');
+  const rowBack = mkRow('牌の背中（最大2つ、2つで局ごとに交互）');
   BACK_DEFS.forEach((d) => {
     const active = THEME.backs.includes(d.id);
     const chipColor = d.color === null ? faceColor() : d.color;
@@ -1559,15 +1560,16 @@ function tileEl(t, opts){
   d.appendChild(svg);
   return d;
 }
-function backColorAt(i){
+function backColor(){
   const ids = THEME.backs.length ? THEME.backs : ['bamboo'];
-  const def = BACK_DEFS.find(b => b.id === ids[i % ids.length]) || BACK_DEFS[3];
+  const n = G && G.handNo ? G.handNo : 1;
+  const def = BACK_DEFS.find(b => b.id === ids[(n - 1) % ids.length]) || BACK_DEFS[3];
   return def.color === null ? faceColor() : def.color;
 }
-function backEl(i){
+function backEl(){
   const d = document.createElement('div');
   d.className = 'tile back small';
-  if (d.style){ d.style.background = backColorAt(i || 0); d.style.borderColor = 'rgba(0,0,0,0.35)'; }
+  if (d.style){ d.style.background = backColor(); d.style.borderColor = 'rgba(0,0,0,0.35)'; }
   return d;
 }
 function renderOpen(el, pl){
@@ -1595,7 +1597,7 @@ function render(){
   document.getElementById('comEmo').innerHTML = emoIconHTML();
   document.getElementById('myStick').className = 'riichi-stick' + (P0.riichi ? ' on' : '');
   const ch = document.getElementById('comHand'); ch.innerHTML = '';
-  C0.hand.forEach((t, i) => ch.appendChild(G.phase === 'over' ? tileEl(t, { small: true }) : backEl(i)));
+  for (const t of C0.hand) ch.appendChild(G.phase === 'over' ? tileEl(t, { small: true }) : backEl());
   renderOpen(document.getElementById('comOpen'), C0);
   const cd = document.getElementById('comDiscards'); cd.innerHTML = '';
   for (const t of C0.discards){ const el = tileEl(t, { small: true }); if (t.sideways) el.classList.add('side'); cd.appendChild(el); }
