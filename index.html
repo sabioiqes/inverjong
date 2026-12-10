@@ -88,7 +88,7 @@
 </style>
 </head>
 <body>
-<div class="titlebar"><h1>牌rad雀 (β) v0.9.4</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
+<div class="titlebar"><h1>牌rad雀 (β) v0.9.5</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
 <div id="settingsPanel" class="hidden"><div style="display:flex; gap:8px; margin-bottom:8px;"><button id="howtoBtn" onclick="toggleHowto()">遊び方</button><button id="debugBtn" onclick="toggleDebug()">デバッグモード： OFF</button></div><div id="howtoBox" class="hidden"><div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
     <h3 style="margin-top:2px;">遊び方（はじめての人向け）</h3>
     <p>上下に回すと別の数字に読める「アンビグラム数字」の牌で遊ぶ、2人対戦の麻雀風ゲームです。3つの組（順子か刻子）と雀頭1つ、合計11枚で和了です。</p>
@@ -1377,6 +1377,7 @@ function declarationStep(discardedTile){
 function doDeclare(tenpai, discardedTile, daburi){
   const pl = G.players[P];
   pl.riichi = true; pl.ippatsu = true; pl.ippatsuFresh = true; pl.dead = !tenpai;
+  cleanupIppatsu(pl);
   pl.daburi = !!daburi;
   emoRaise(G.comEmo, 'fear', daburi ? 2 : 1);
   if (discardedTile) discardedTile.sideways = true;
