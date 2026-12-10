@@ -79,6 +79,7 @@
   .win-lines { font-size: 15px; line-height: 1.9; }
   .win-total { font-size: 19px; font-weight: bold; margin-top: 8px; }
   #winTiles { flex-wrap: nowrap; }
+  .namechip { background: #808080; color: #ffffff; padding: 1px 8px; border-radius: 9px; }
   .theme-label { font-size: 13px; font-weight: bold; margin: 10px 0 4px; }
   .theme-row { display: flex; flex-wrap: wrap; gap: 6px; }
   .theme-row button { font-size: 13px; padding: 5px 10px; }
@@ -91,7 +92,7 @@
 </style>
 </head>
 <body>
-<div class="titlebar"><h1>牌rad雀 (β) v0.10.1</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
+<div class="titlebar"><h1>牌rad雀 (β) v0.10.2</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
 <style id="themeStyle"></style><div id="settingsPanel" class="hidden"><div style="display:flex; gap:8px; margin-bottom:8px;"><button id="howtoBtn" onclick="toggleHowto()">遊び方</button><button id="themeBtn" onclick="toggleTheme()">テーマ</button><button id="debugBtn" onclick="toggleDebug()">デバッグモード： OFF</button></div><div id="themeBox" class="hidden"><div id="themeUI" style="text-align:left; max-width:640px; margin:6px auto;"></div></div><div id="howtoBox" class="hidden"><div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
     <h3 style="margin-top:2px;">遊び方（はじめての人向け）</h3>
     <p>上下に回すと別の数字に読める「アンビグラム数字」の牌で遊ぶ、2人対戦の麻雀風ゲームです。3つの組（順子か刻子）と雀頭1つ、合計11枚で和了です。</p>
@@ -162,11 +163,11 @@
   <span id="doraInd"></span>
   <span id="turnInfo"></span>
 </div>
-<div id="scoreInfo"><span id="scoreNameP">あなた</span>：<span class="score" id="scoreP">0</span>点 ／ <span id="scoreNameC">COM</span>：<span class="score" id="scoreC">0</span>点</div>
+<div id="scoreInfo"><span id="scoreNameP" class="namechip">あなた</span>：<span class="score" id="scoreP">0</span>点 ／ <span id="scoreNameC" class="namechip">COM</span>：<span class="score" id="scoreC">0</span>点</div>
 
 
 <div class="zone">
-  <h2><span id="comName"></span> <span id="comEmo"></span><span id="comBubble" class="bubble hidden"></span></h2>
+  <h2><span id="comName" class="namechip"></span> <span id="comEmo"></span><span id="comBubble" class="bubble hidden"></span></h2>
   <div class="tiles" id="comHand"></div>
   <div id="comOpen"></div>
   <div class="tiles" id="comDiscards"></div>
@@ -176,7 +177,7 @@
 <div class="zone">
   <div class="riichi-stick" id="myStick"><div class="stick"></div></div>
   <div class="tiles" id="myDiscards"></div>
-  <h2><span id="myName">あなた</span> <span class="note" id="handInfo"></span></h2>
+  <h2><span id="myName" class="namechip">あなた</span> <span class="note" id="handInfo"></span></h2>
   <div class="tiles" id="myHand"></div>
   <div id="myDrawn"></div>
   <div id="myOpen"></div>
@@ -665,8 +666,9 @@ function startHand(){
     else playerTurnStart();
   } }]);
 }
+const COLOR_ORDER = { 0: 0, 2: 1, 1: 2 };
 function sortHand(pl){
-  pl.hand.sort((a,b) => a.color - b.color || a.reading - b.reading || a.type.localeCompare(b.type));
+  pl.hand.sort((a,b) => COLOR_ORDER[a.color] - COLOR_ORDER[b.color] || a.reading - b.reading || a.type.localeCompare(b.type));
 }
 function comArrange(){
   const pl = G.players[C];
