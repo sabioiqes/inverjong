@@ -79,6 +79,9 @@
   .win-lines { font-size: 15px; line-height: 1.9; }
   .win-total { font-size: 19px; font-weight: bold; margin-top: 8px; }
   #winTiles { flex-wrap: nowrap; }
+  .theme-label { font-size: 13px; font-weight: bold; margin: 10px 0 4px; }
+  .theme-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .theme-row button { font-size: 13px; padding: 5px 10px; }
   #winTiles .tile.small { flex: 1 1 0; min-width: 0; max-width: 30px; height: auto; aspect-ratio: 4 / 5; }
   #winTiles .tile svg.glyph { width: 74%; height: auto; }
   #winTiles .openset { flex: 3 3 0; min-width: 0; margin-right: 4px; padding: 1px; }
@@ -88,8 +91,8 @@
 </style>
 </head>
 <body>
-<div class="titlebar"><h1>牌rad雀 (β) v0.9.5</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
-<div id="settingsPanel" class="hidden"><div style="display:flex; gap:8px; margin-bottom:8px;"><button id="howtoBtn" onclick="toggleHowto()">遊び方</button><button id="debugBtn" onclick="toggleDebug()">デバッグモード： OFF</button></div><div id="howtoBox" class="hidden"><div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
+<div class="titlebar"><h1>牌rad雀 (β) v0.10.0</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
+<style id="themeStyle"></style><div id="settingsPanel" class="hidden"><div style="display:flex; gap:8px; margin-bottom:8px;"><button id="howtoBtn" onclick="toggleHowto()">遊び方</button><button id="themeBtn" onclick="toggleTheme()">テーマ</button><button id="debugBtn" onclick="toggleDebug()">デバッグモード： OFF</button></div><div id="themeBox" class="hidden"><div id="themeUI" style="text-align:left; max-width:640px; margin:6px auto;"></div></div><div id="howtoBox" class="hidden"><div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
     <h3 style="margin-top:2px;">遊び方（はじめての人向け）</h3>
     <p>上下に回すと別の数字に読める「アンビグラム数字」の牌で遊ぶ、2人対戦の麻雀風ゲームです。3つの組（順子か刻子）と雀頭1つ、合計11枚で和了です。</p>
     <h3>あなたの手番にすること</h3>
@@ -1103,6 +1106,144 @@ function restartMatch(){
   chosenChar = null;
   startMatch();
 }
+const SUIT_SETS = [
+  { name: 'スタンダード', light: ['#2255cc', '#cc3322'], dark: ['#6b93ff', '#ff7a6b'] },
+  { name: 'イエロー×ブルー', light: ['#1d4ed8', '#b78a00'], dark: ['#5b83ff', '#eef312'] },
+  { name: 'オレンジ×ライム', light: ['#2bb32b', '#d17613'], dark: ['#40f73d', '#f0983a'] },
+  { name: 'ターコイズ×ローズ', light: ['#129e8e', '#d6336c'], dark: ['#2bd9c4', '#f06595'] },
+  { name: 'グリーン×ブルー', light: ['#1d4ed8', '#1faf14'], dark: ['#5b83ff', '#21cd19'] },
+  { name: 'ブルーバイオレット×イエロー', light: ['#5636e8', '#b78a00'], dark: ['#7d63ff', '#fffd15'] },
+  { name: 'パープル×イエローグリーン', light: ['#7b2cbf', '#74941f'], dark: ['#9d4edd', '#a7c22a'] },
+  { name: 'ブルー×オレンジ', light: ['#1e40c9', '#e85a00'], dark: ['#4d6bff', '#ff7b33'] },
+  { name: 'イエローグリーン×ピンク', light: ['#7fa306', '#e0218a'], dark: ['#a7d20a', '#f62c92'] },
+  { name: 'マゼンタ×バイオレット', light: ['#5e25cc', '#c2149e'], dark: ['#7d4dff', '#da18ad'] },
+  { name: '金×銀', light: ['#71808e', '#a87c0a'], dark: ['#c7cdd4', '#e3b341'] },
+];
+const BACK_DEFS = [
+  { id: 'yellow', name: 'うす黄', color: '#f6dd8f' },
+  { id: 'sky', name: 'うす青', color: '#a8d4ea' },
+  { id: 'ivory', name: '象牙', color: '#f3ead8' },
+  { id: 'bamboo', name: '竹', color: '#c9d6a3' },
+  { id: 'pink', name: 'うすピンク', color: '#f6c6d8' },
+  { id: 'green', name: 'うす緑', color: '#bfe3c0' },
+  { id: 'purple', name: 'うす紫', color: '#d9c8ec' },
+  { id: 'plain', name: 'プレーン', color: null },
+];
+const TABLE_DEFS = [
+  { id: 'green', name: '緑', light: '#2f6b3c', dark: '#122b18' },
+  { id: 'purple', name: '紫', light: '#6b4fa1', dark: '#241839' },
+  { id: 'red', name: '赤マット', light: '#8e2f32', dark: '#331113' },
+  { id: 'gray', name: '灰色', light: '#8a8a8a', dark: '#262628' },
+  { id: 'blue', name: '青', light: '#2b5ea7', dark: '#122539' },
+];
+let THEME = { set: 0, backs: ['bamboo'], table: 'green', dark: false };
+function faceColor(){ return THEME.dark ? '#151515' : '#ffffff'; }
+function suitColors(){
+  const s = SUIT_SETS[THEME.set] || SUIT_SETS[0];
+  const pair = THEME.dark ? s.dark : s.light;
+  return [THEME.dark ? '#f5f5f5' : '#111111', pair[0], pair[1]];
+}
+function applyTheme(){
+  const sc = suitColors();
+  SUIT_HEX[0] = sc[0]; SUIT_HEX[1] = sc[1]; SUIT_HEX[2] = sc[2];
+  const tbl = TABLE_DEFS.find(t => t.id === THEME.table) || TABLE_DEFS[0];
+  let css;
+  if (THEME.dark){
+    css = 'body { background: ' + tbl.dark + '; color: #eeeeee; }'
+      + '.bar, .zone { background: #1e1e24; border-color: #4a4a55; color: #eeeeee; }'
+      + '#log { background: #26262e; color: #eeeeee; }'
+      + '.popup-card { background: #232329; color: #eeeeee; }'
+      + 'button { background: #2b2b34; color: #eeeeee; border-color: #55555f; }'
+      + 'button.primary { background: #2255cc; color: #ffffff; border-color: #2255cc; }'
+      + 'button.pon { background: #e07b00; color: #ffffff; border-color: #e07b00; }'
+      + '.bubble { background: #2b2b34; border-color: #55555f; }'
+      + 'table.yaku th { background: #33333c; }'
+      + '.tile { background: #151515; }';
+  } else {
+    css = 'body { background: ' + tbl.light + '; color: #ffffff; }'
+      + '.bar, .zone { color: #222222; }'
+      + '.popup-card { color: #222222; }'
+      + '.tile { background: #ffffff; }';
+  }
+  css += '.tile.k { border-color: ' + sc[0] + '; } .tile.b { border-color: ' + sc[1] + '; } .tile.r { border-color: ' + sc[2] + '; }'
+    + '.tile.k .corner { color: ' + sc[0] + '; } .tile.b .corner { color: ' + sc[1] + '; } .tile.r .corner { color: ' + sc[2] + '; }';
+  const st = document.getElementById('themeStyle');
+  if (st) st.textContent = css;
+}
+function saveTheme(){ try { localStorage.setItem('pairad_theme', JSON.stringify(THEME)); } catch (e) {} }
+function loadTheme(){
+  try {
+    const raw = localStorage.getItem('pairad_theme');
+    if (!raw) return;
+    const t = JSON.parse(raw);
+    if (t && typeof t === 'object'){
+      if (Number.isInteger(t.set) && SUIT_SETS[t.set]) THEME.set = t.set;
+      if (Array.isArray(t.backs)) THEME.backs = t.backs.filter(id => BACK_DEFS.some(b => b.id === id)).slice(0, 2);
+      if (!THEME.backs.length) THEME.backs = ['bamboo'];
+      if (TABLE_DEFS.some(x => x.id === t.table)) THEME.table = t.table;
+      THEME.dark = !!t.dark;
+    }
+  } catch (e) {}
+}
+function toggleTheme(){
+  const b = document.getElementById('themeBox');
+  setHidden(b, !(b.className || '').includes('hidden'));
+  if (!(b.className || '').includes('hidden')) buildThemeUI();
+}
+function themeChip(color){
+  const s = document.createElement('span');
+  s.textContent = '■';
+  if (s.style) s.style.color = color;
+  return s;
+}
+function buildThemeUI(){
+  const box = document.getElementById('themeUI');
+  if (!box) return;
+  box.innerHTML = '';
+  const mkRow = (label) => {
+    const h = document.createElement('div');
+    h.textContent = label;
+    h.className = 'theme-label';
+    box.appendChild(h);
+    const row = document.createElement('div');
+    row.className = 'theme-row';
+    box.appendChild(row);
+    return row;
+  };
+  const mkBtn = (row, label, active, fn, chips) => {
+    const b = document.createElement('button');
+    if (chips) for (const c of chips){ b.appendChild(themeChip(c)); b.appendChild(document.createTextNode ? document.createTextNode(' ') : document.createElement('span')); }
+    const t = document.createElement('span'); t.textContent = label; b.appendChild(t);
+    if (active) b.className = 'primary';
+    b.onclick = fn;
+    row.appendChild(b);
+    return b;
+  };
+  const rowMode = mkRow('牌の地');
+  mkBtn(rowMode, 'ライト', !THEME.dark, () => { THEME.dark = false; saveTheme(); applyTheme(); buildThemeUI(); render(); });
+  mkBtn(rowMode, 'ダーク', THEME.dark, () => { THEME.dark = true; saveTheme(); applyTheme(); buildThemeUI(); render(); });
+  const rowSet = mkRow('スートの色');
+  SUIT_SETS.forEach((s, i) => {
+    const pair = THEME.dark ? s.dark : s.light;
+    mkBtn(rowSet, s.name, THEME.set === i, () => { THEME.set = i; saveTheme(); applyTheme(); buildThemeUI(); render(); }, pair);
+  });
+  const rowBack = mkRow('牌の背中（最大2つ、2つで交互）');
+  BACK_DEFS.forEach((d) => {
+    const active = THEME.backs.includes(d.id);
+    const chipColor = d.color === null ? faceColor() : d.color;
+    mkBtn(rowBack, (active ? '✓' : '') + d.name, active, () => toggleBack(d.id), [chipColor]);
+  });
+  const rowTable = mkRow('雀卓');
+  TABLE_DEFS.forEach((d) => {
+    mkBtn(rowTable, d.name, THEME.table === d.id, () => { THEME.table = d.id; saveTheme(); applyTheme(); buildThemeUI(); render(); }, [THEME.dark ? d.dark : d.light]);
+  });
+}
+function toggleBack(id){
+  const ix = THEME.backs.indexOf(id);
+  if (ix >= 0){ if (THEME.backs.length > 1) THEME.backs.splice(ix, 1); }
+  else { THEME.backs.push(id); if (THEME.backs.length > 2) THEME.backs.shift(); }
+  saveTheme(); applyTheme(); buildThemeUI(); render();
+}
 function toggleHowto(){
   const b = document.getElementById('howtoBox');
   setHidden(b, !(b.className || '').includes('hidden'));
@@ -1418,9 +1559,15 @@ function tileEl(t, opts){
   d.appendChild(svg);
   return d;
 }
-function backEl(){
+function backColorAt(i){
+  const ids = THEME.backs.length ? THEME.backs : ['bamboo'];
+  const def = BACK_DEFS.find(b => b.id === ids[i % ids.length]) || BACK_DEFS[3];
+  return def.color === null ? faceColor() : def.color;
+}
+function backEl(i){
   const d = document.createElement('div');
   d.className = 'tile back small';
+  if (d.style){ d.style.background = backColorAt(i || 0); d.style.borderColor = 'rgba(0,0,0,0.35)'; }
   return d;
 }
 function renderOpen(el, pl){
@@ -1448,7 +1595,7 @@ function render(){
   document.getElementById('comEmo').innerHTML = emoIconHTML();
   document.getElementById('myStick').className = 'riichi-stick' + (P0.riichi ? ' on' : '');
   const ch = document.getElementById('comHand'); ch.innerHTML = '';
-  for (const t of C0.hand) ch.appendChild(G.phase === 'over' ? tileEl(t, { small: true }) : backEl());
+  C0.hand.forEach((t, i) => ch.appendChild(G.phase === 'over' ? tileEl(t, { small: true }) : backEl(i)));
   renderOpen(document.getElementById('comOpen'), C0);
   const cd = document.getElementById('comDiscards'); cd.innerHTML = '';
   for (const t of C0.discards){ const el = tileEl(t, { small: true }); if (t.sideways) el.classList.add('side'); cd.appendChild(el); }
@@ -1525,6 +1672,8 @@ function showActions(list){
 }
 function hideActions(){ document.getElementById('actions').innerHTML = ''; }
 // === UI END ===
+loadTheme();
+applyTheme();
 startHand();
 </script>
 </body>
