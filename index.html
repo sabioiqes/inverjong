@@ -92,7 +92,7 @@
 </style>
 </head>
 <body>
-<div class="titlebar"><h1>牌rad雀 (β) v0.11.0</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
+<div class="titlebar"><h1>牌rad雀 (β) v0.11.1</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
 <style id="themeStyle"></style><div id="settingsPanel" class="hidden"><div style="display:flex; gap:8px; margin-bottom:8px;"><button id="howtoBtn" onclick="toggleHowto()">遊び方</button><button id="themeBtn" onclick="toggleTheme()">テーマ</button><button id="soundBtn" onclick="toggleSound()">音量</button><button id="debugBtn" onclick="toggleDebug()">デバッグモード： OFF</button></div><div id="themeBox" class="hidden"><div id="themeUI" style="text-align:left; max-width:640px; margin:6px auto;"></div></div><div id="soundBox" class="hidden"><div id="soundUI" style="text-align:left; max-width:640px; margin:6px auto;"></div></div><div id="howtoBox" class="hidden"><div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
     <h3 style="margin-top:2px;">遊び方（はじめての人向け）</h3>
     <p>上下に回すと別の数字に読める「アンビグラム数字」の牌で遊ぶ、2人対戦の麻雀風ゲームです。3つの組（順子か刻子）と雀頭1つ、合計11枚で和了です。</p>
@@ -1115,13 +1115,13 @@ function restartMatch(){
 const SUIT_SETS = [
   { name: 'スタンダード', light: ['#2255cc', '#cc3322'], dark: ['#6b93ff', '#ff7a6b'] },
   { name: 'イエロー×ブルー', light: ['#1d4ed8', '#b78a00'], dark: ['#5b83ff', '#eef312'] },
-  { name: 'オレンジ×ライム', light: ['#2bb32b', '#d17613'], dark: ['#40f73d', '#f0983a'] },
+  { name: 'オレンジ×ライム', light: ['#1e9e4a', '#d17613'], dark: ['#40f73d', '#f0983a'] },
   { name: 'ターコイズ×ローズ', light: ['#129e8e', '#d6336c'], dark: ['#2bd9c4', '#f06595'] },
-  { name: 'グリーン×ブルー', light: ['#1d4ed8', '#1faf14'], dark: ['#5b83ff', '#21cd19'] },
+  { name: 'グリーン×ブルー', light: ['#1d4ed8', '#159a0d'], dark: ['#5b83ff', '#21cd19'] },
   { name: 'ブルーバイオレット×イエロー', light: ['#5636e8', '#b78a00'], dark: ['#7d63ff', '#fffd15'] },
   { name: 'パープル×イエローグリーン', light: ['#7b2cbf', '#74941f'], dark: ['#9d4edd', '#a7c22a'] },
   { name: 'ブルー×オレンジ', light: ['#1e40c9', '#e85a00'], dark: ['#4d6bff', '#ff7b33'] },
-  { name: 'イエローグリーン×ピンク', light: ['#7fa306', '#e0218a'], dark: ['#a7d20a', '#f62c92'] },
+  { name: 'イエローグリーン×ピンク', light: ['#6d8c04', '#e0218a'], dark: ['#a7d20a', '#f62c92'] },
   { name: 'マゼンタ×バイオレット', light: ['#5e25cc', '#c2149e'], dark: ['#7d4dff', '#da18ad'] },
   { name: '金×銀', light: ['#71808e', '#a87c0a'], dark: ['#c7cdd4', '#e3b341'] },
 ];
