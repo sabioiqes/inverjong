@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPINKER（スピンカー）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f7f3ea; color: #222; font-family: sans-serif; }
+  .game-root { max-width: 560px; margin: 0 auto; padding: 10px; }
+  h1 { font-size: 20px; margin: 6px 0; text-align: center; }
+  .sub { text-align: center; font-size: 12px; margin-bottom: 8px; }
+  .sub a { color: #2e7d4f; }
+  .band { background: #2e7d4f; border-radius: 12px; padding: 10px; color: #fff; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .namechip { background: #808080; color: #fff; border-radius: 6px; padding: 2px 8px; font-weight: bold; }
+  .coins { font-weight: bold; }
+  .cards { display: flex; gap: 6px; justify-content: center; margin: 8px 0; min-height: 84px; }
+  .card { width: 56px; height: 80px; background: #fff; border: 2px solid #999; border-radius: 8px;
+          display: flex; align-items: center; justify-content: center; position: relative; flex: none; }
+  .card svg.glyph { width: 74%; height: auto; display: block; }
+  .card.k { border-color: #333; } .card.r { border-color: #c0392b; }
+  .card.back { background: repeating-linear-gradient(45deg, #7a4a21, #7a4a21 6px, #96602e 6px, #96602e 12px); border-color: #5d3a18; }
+  .card.empty { background: rgba(255,255,255,.15); border: 2px dashed rgba(255,255,255,.5); }
+  .card.clickable { cursor: pointer; }
+  .card.marked { outline: 3px solid #f0b429; outline-offset: 1px; }
+  .card .free { position: absolute; right: 2px; bottom: 0; font-size: 11px; color: #2e7d4f; font-weight: bold; }
+  .card.small { width: 42px; height: 60px; }
+  .info { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; font-weight: bold; }
+  .pot { font-size: 18px; }
+  .bubble { background: #fff; color: #222; border-radius: 10px; padding: 4px 10px; font-size: 13px; min-height: 24px; }
+  .actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 10px 0; }
+  button { font-size: 15px; padding: 10px 16px; border-radius: 8px; border: 1px solid #888; background: #fff; cursor: pointer; }
+  button.primary { background: #2e6fd8; color: #fff; border-color: #2e6fd8; font-weight: bold; }
+  button.warn { background: #e67e22; color: #fff; border-color: #e67e22; font-weight: bold; }
+  button:disabled { opacity: .4; cursor: default; }
+  .log { background: #fff; border-radius: 8px; padding: 8px 12px; font-size: 13px; min-height: 60px; }
+  .log div { margin: 2px 0; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 10; }
+  .overlay.open { display: flex; }
+  .panel { background: #fff; border-radius: 12px; padding: 16px; max-width: 92vw; width: 420px; max-height: 88vh; overflow-y: auto; }
+  .panel h2 { margin: 4px 0 10px; font-size: 17px; text-align: center; }
+  .charbtn { display: block; width: 100%; margin: 6px 0; text-align: left; }
+  .shopbtn { display: block; width: 100%; margin: 8px 0; font-size: 16px; }
+  .result { text-align: center; font-size: 18px; font-weight: bold; margin: 8px 0; min-height: 26px; }
+  .handname { text-align: center; font-size: 14px; min-height: 20px; }
+  input[type=text] { font-size: 15px; padding: 6px; width: 160px; }
+  .bubblewrap { text-align: center; min-height: 26px; margin: 2px 0; }
+  .stancard #stanCard { display: flex; justify-content: center; }
+  .bubble { display: inline-block; }
+  .midrow { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 4px 0; }
+  .stancard { text-align: center; }
+  .stancard .cap { font-size: 10px; letter-spacing: 1px; margin-top: 2px; }
+  .potframe { border: 2px solid rgba(255,255,255,.7); border-radius: 10px; padding: 4px 18px; text-align: center; position: relative; min-width: 130px; }
+  .potframe .cap { font-size: 11px; letter-spacing: 2px; }
+  .potframe .amt { font-size: 24px; font-weight: bold; line-height: 1.1; }
+  .potdelta { position: absolute; right: 6px; top: -4px; font-size: 14px; font-weight: bold; color: #ffe082;
+              animation: potfloat 1.1s ease-out forwards; pointer-events: none; }
+  @keyframes potfloat { 0% { opacity: 0; transform: translateY(6px); } 25% { opacity: 1; }
+                        100% { opacity: 0; transform: translateY(-16px); } }
+  .resultcards { display: flex; gap: 4px; justify-content: center; margin: 6px 0; }
+  .resultcards .card { width: 40px; height: 57px; }
+  table.cats { border-collapse: collapse; margin: 6px auto; font-size: 13px; }
+  table.cats td { border: 1px solid #bbb; padding: 3px 10px; }
+  .legal { font-size: 13px; line-height: 1.7; }
+  .legal dt { font-weight: bold; margin-top: 8px; }
+  .legal dd { margin: 0 0 0 1em; }
+</style>
+</head>
+<body>
+<div class="game-root">
+  <h1>SPINKER (β) v0.3.0</h1>
+  <div class="sub"><button id="howtoBtn" style="padding:2px 10px;font-size:12px;">遊び方</button>
+  <button id="shopBtn" style="padding:2px 10px;font-size:12px;">ショップ</button>
+  <button id="logBtn" style="padding:2px 10px;font-size:12px;">記録</button></div>
+  <div class="band">
+    <div class="row"><span class="namechip" id="comName">COM</span><span id="comEmo"></span><span class="coins" id="comCoins"></span></div>
+    <div class="bubblewrap"><span class="bubble" id="comBubble"></span></div>
+    <div class="cards" id="comCards"></div>
+    <div class="midrow">
+      <div class="stancard"><div id="stanCard"></div><div class="cap">STANCARD</div></div>
+      <div class="potframe" id="potFrame"><div class="cap">Pot</div><div class="amt" id="potAmt">0P</div></div>
+    </div>
+    <div class="cards" id="boardCards"></div>
+    <div class="cards" id="myCards"></div>
+    <div class="handname" id="myHandName"></div>
+    <div class="row"><span class="namechip" id="myName">あなた</span><span class="coins" id="myCoins"></span></div>
+  </div>
+  <div class="result" id="resultInfo"></div>
+  <div class="actions" id="actions"></div>
+  <div class="log" id="log" style="display:none;"></div>
+</div>
+
+<div class="overlay" id="charOverlay"><div class="panel">
+  <h2>対戦相手を選んでね</h2>
+  <div style="text-align:center;margin-bottom:8px;">あなたの名前 <input type="text" id="nameInput" maxlength="8" placeholder="あなた"></div>
+  <div id="charList"></div>
+</div></div>
+
+<div class="overlay" id="shopOverlay"><div class="panel">
+  <h2>コインショップ</h2>
+  <div id="shopList"></div>
+  <div style="text-align:center;margin-top:8px;"><button id="shopClose">閉じる</button></div>
+</div></div>
+
+<div class="overlay" id="resultOverlay"><div class="panel">
+  <h2 id="resultTitle"></h2>
+  <div id="resultBody"></div>
+  <div style="text-align:center;margin-top:10px;">
+    <button id="resultNext" class="primary">次のハンド</button>
+    <button id="resultClose">閉じる</button>
+  </div>
+</div></div>
+
+<div class="overlay" id="legalOverlay"><div class="panel">
+  <h2>特定商取引法に基づく表記</h2>
+  <dl class="legal">
+    <dt>販売業者</dt><dd>AmbiGame事務局</dd>
+    <dt>運営責任者</dt><dd>AmbiGame事務局長</dd>
+    <dt>所在地</dt><dd>北太平洋上、ミナロ近海。詳細はお問い合わせください。</dd>
+    <dt>連絡先</dt><dd>本ページ内のお問い合わせ窓口（現在準備中です）</dd>
+    <dt>販売価格</dt><dd>各商品の購入画面に表示いたします。なお、全商品0円です。</dd>
+    <dt>商品代金以外の必要料金</dt><dd>ございません。</dd>
+    <dt>支払方法</dt><dd>販売価格が0円のため、お支払いの手続きは不要です。</dd>
+    <dt>支払時期</dt><dd>不要です。</dd>
+    <dt>引渡時期</dt><dd>購入手続きの完了後、即時に残高へ反映いたします。</dd>
+    <dt>返品・交換について</dt><dd>デジタルコンテンツの性質上、返品・交換はお受けできません。なお、購入金額が0円のため、返金も発生いたしません。</dd>
+    <dt>動作環境</dt><dd>最新のウェブブラウザを推奨いたします。</dd>
+    <dt>その他</dt><dd>本ショップで販売するコインは、ゲーム内でのみ使用できるものであり、現金への換金はできません。</dd>
+  </dl>
+  <div style="text-align:center;margin-top:8px;"><button id="legalClose">閉じる</button></div>
+</div></div>
+
+<div class="overlay" id="howtoOverlay"><div class="panel">
+  <h2>遊び方</h2>
+  <div id="howtoBody" style="font-size:14px;line-height:1.6;"></div>
+  <div style="text-align:center;margin-top:8px;"><button id="howtoClose">閉じる</button></div>
+</div></div>
+
+<script>
+// === LOGIC START ===
+const GLYPHS = {"0": ["M -37 -35.199 A 40 40 0 0 1 40 -20", "M -40 20 A 40 40 0 0 0 37 35.199", "M 40 -20 L 40 20", "M -40 -20 L -40 20", "M 34.641 -40 L -34.641 40"], "1": ["M 10 -60 L -10 60"], "5": ["M -40.0 -60.0 L -39.0 -53.2 L -38.0 -47.5 L -37.0 -42.7 L -36.0 -38.6 L -35.0 -35.0 L -34.0 -31.9 L -33.0 -29.1 L -32.0 -26.7 L -31.0 -24.5 L -30.0 -22.5 L -29.0 -20.7 L -28.0 -19.1 L -27.0 -17.6 L -26.0 -16.2 L -25.0 -15.0 L -24.0 -13.8 L -23.0 -12.8 L -22.0 -11.8 L -21.0 -10.9 L -20.0 -10.0 L -19.0 -9.2 L -18.0 -8.4 L -17.0 -7.7 L -16.0 -7.1 L -15.0 -6.4 L -14.0 -5.8 L -13.0 -5.3 L -12.0 -4.7 L -11.0 -4.2 L -10.0 -3.8 L -9.0 -3.3 L -8.0 -2.9 L -7.0 -2.4 L -6.0 -2.0 L -5.0 -1.7 L -4.0 -1.3 L -3.0 -1.0 L -2.0 -0.6 L -1.0 -0.3 L 0.0 -0.0", "M 0.0 -0.0 L 1.0 0.3 L 2.0 0.6 L 3.0 1.0 L 4.0 1.3 L 5.0 1.7 L 6.0 2.0 L 7.0 2.4 L 8.0 2.9 L 9.0 3.3 L 10.0 3.8 L 11.0 4.2 L 12.0 4.7 L 13.0 5.3 L 14.0 5.8 L 15.0 6.4 L 16.0 7.1 L 17.0 7.7 L 18.0 8.4 L 19.0 9.2 L 20.0 10.0 L 21.0 10.9 L 22.0 11.8 L 23.0 12.8 L 24.0 13.8 L 25.0 15.0 L 26.0 16.2 L 27.0 17.6 L 28.0 19.1 L 29.0 20.7 L 30.0 22.5 L 31.0 24.5 L 32.0 26.7 L 33.0 29.1 L 34.0 31.9 L 35.0 35.0 L 36.0 38.6 L 37.0 42.7 L 38.0 47.5 L 39.0 53.2 L 40.0 60.0", "M -25 -60 L 40 -60", "M -40 60 L 25 60"], "8": ["M -40.0 60.0 L -39.0 56.5 L -38.0 53.3 L -37.0 50.4 L -36.0 47.7 L -35.0 45.1 L -34.0 42.8 L -33.0 40.6 L -32.0 38.5 L -31.0 36.5 L -30.0 34.6 L -29.0 32.9 L -28.0 31.2 L -27.0 29.6 L -26.0 28.1 L -25.0 26.6 L -24.0 25.2 L -23.0 23.8 L -22.0 22.5 L -21.0 21.2 L -20.0 20.0 L -19.0 18.8 L -18.0 17.7 L -17.0 16.5 L -16.0 15.4 L -15.0 14.3 L -14.0 13.3 L -13.0 12.3 L -12.0 11.3 L -11.0 10.3 L -10.0 9.3 L -9.0 8.3 L -8.0 7.4 L -7.0 6.4 L -6.0 5.5 L -5.0 4.6 L -4.0 3.6 L -3.0 2.7 L -2.0 1.8 L -1.0 0.9 L 0.0 -0.0 L 1.0 -0.9 L 2.0 -1.8 L 3.0 -2.7 L 4.0 -3.6 L 5.0 -4.6 L 6.0 -5.5 L 7.0 -6.4 L 8.0 -7.4 L 9.0 -8.3 L 10.0 -9.3 L 11.0 -10.3 L 12.0 -11.3 L 13.0 -12.3 L 14.0 -13.3 L 15.0 -14.3 L 16.0 -15.4 L 17.0 -16.5 L 18.0 -17.7 L 19.0 -18.8 L 20.0 -20.0 L 21.0 -21.2 L 22.0 -22.5 L 23.0 -23.8 L 24.0 -25.2 L 25.0 -26.6 L 26.0 -28.1 L 27.0 -29.6 L 28.0 -31.2 L 29.0 -32.9 L 30.0 -34.6 L 31.0 -36.5 L 32.0 -38.5 L 33.0 -40.6 L 34.0 -42.8 L 35.0 -45.1 L 36.0 -47.7 L 37.0 -50.4 L 38.0 -53.3 L 39.0 -56.5 L 40.0 -60.0", "M -10 -60 L 24 -60", "M -24 60 L 10 60", "M -40 -30 A 30 30 0 0 1 -10 -60", "M -40 -30 A 30 30 0 0 0 -10 0", "M 10 0 A 30 30 0 0 1 40 30", "M 10 60 A 30 30 0 0 0 40 30"], "23": ["M -40 -20 A 40 40 0 0 1 40 -20", "M -40 -20 A 40 40 0 0 0 -28.284 8.284", "M 20 0 L -40 60", "M 40 60 L -40 60"], "47": ["M -40 40 Q -10 5 20 -60", "M -20 40 L 40 40", "M 40 0 L 40 60"], "69": ["M -40 20 A 40 40 0 0 0 40 20", "M -10 -11.623 A 35 35 0 0 1 40 20", "M -33 5.288 Q -11.5 -38.142 10 -60"]};
+const GLYPH_BASE = {'0':0,'1':1,'5':5,'8':8,'23':2,'47':4,'69':6};
+const GLYPH_ALT = {'23':3,'47':7,'69':9};
+const isFlex = g => g in GLYPH_ALT;
+const CAT_NAMES = ['シンメトリーストレートフラッシュ','ストレートフラッシュ','カルテット&ペア','ツートリオ','カルテット','フラッシュ','ストレート','トリオ&ペア','スリーペア','ワントリオ','ツーペア','ワンペア','ハイカード'];
+const ANTE = 10, BET = 20, RAISE_CAP = 3;
+
+function strength(rank, R){ return (rank - R + 9) % 10; } // Rが最強(9)、R+1が最弱(0)
+
+function buildDeck(){
+  const deck = [];
+  let id = 0;
+  for (const c of [0,1]) for (const g of Object.keys(GLYPH_BASE)) for (let i=0;i<2;i++)
+    deck.push({g, c, r: GLYPH_BASE[g], id: id++});
+  return deck;
+}
+function shuffle(a){ for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+// 6枚（rank確定済み）の役判定。戻り値 {cat, tb}
+function evalSix(cards, R){
+  const ranks = cards.map(x=>x.rank);
+  const flush = cards.every(x=>x.color===cards[0].color);
+  const set = new Set(ranks);
+  let straight = false;
+  if (set.size===6) for (const s of set){ let ok=true; for (let i=0;i<6;i++) if(!set.has((s+i)%10)){ok=false;break;} if(ok){straight=true;break;} }
+  const sym = flush && set.size===6 && [4,5,6,7,8,9].every(x=>set.has(x));
+  const counts = {};
+  for (const r of ranks) counts[r]=(counts[r]||0)+1;
+  const groups = Object.keys(counts).map(r=>({rank:+r, n:counts[r]}))
+    .sort((a,b)=> b.n-a.n || strength(b.rank,R)-strength(a.rank,R));
+  const sig = groups.map(g=>g.n).join(',');
+  const sortedTb = ranks.map(r=>strength(r,R)).sort((a,b)=>b-a);
+  const groupTb = groups.map(g=>strength(g.rank,R));
+  let cat, tb;
+  if (sym){ cat=0; tb=sortedTb; }
+  else if (straight && flush){ cat=1; tb=sortedTb; }
+  else if (sig==='4,2'){ cat=2; tb=groupTb; }
+  else if (sig==='3,3'){ cat=3; tb=groupTb; }
+  else if (sig==='4,1,1'){ cat=4; tb=groupTb; }
+  else if (flush){ cat=5; tb=sortedTb; }
+  else if (straight){ cat=6; tb=sortedTb; }
+  else if (sig==='3,2,1'){ cat=7; tb=groupTb; }
+  else if (sig==='2,2,2'){ cat=8; tb=groupTb; }
+  else if (sig==='3,1,1,1'){ cat=9; tb=groupTb; }
+  else if (sig==='2,2,1,1'){ cat=10; tb=groupTb; }
+  else if (sig==='2,1,1,1,1'){ cat=11; tb=groupTb; }
+  else { cat=12; tb=sortedTb; }
+  return {cat, tb};
+}
+function cmpEval(a,b){
+  if (a.cat!==b.cat) return a.cat-b.cat; // 小さい方が強い
+  const n = Math.max(a.tb.length,b.tb.length);
+  for (let i=0;i<n;i++){ const d=(b.tb[i]||0)-(a.tb[i]||0); if(d) return d; }
+  return 0;
+}
+// hole: 向き固定（rが読み）。board: 回転ペアは自由読み。合計6枚以上から最良6枚
+function evalHand(hole, board, R){
+  const all = hole.map(c=>({card:c, fixed:true})).concat(board.map(c=>({card:c, fixed:false})));
+  const n = all.length;
+  let best = null;
+  const idx = [0,1,2,3,4,5];
+  function choose(start, depth){
+    if (depth===6){
+      const sub = idx.map(i=>all[i]);
+      const flexPos = [];
+      sub.forEach((s,i)=>{ if(!s.fixed && isFlex(s.card.g)) flexPos.push(i); });
+      const combos = 1<<flexPos.length;
+      for (let m=0;m<combos;m++){
+        const cards = sub.map((s,i)=>{
+          let rank = s.card.r;
+          const fp = flexPos.indexOf(i);
+          if (fp>=0 && (m>>fp & 1)) rank = GLYPH_ALT[s.card.g];
+          return {rank, color:s.card.c};
+        });
+        const ev = evalSix(cards, R);
+        if (!best || cmpEval(ev,best)<0){
+          ev.used = sub.map((s,i)=>({card:s.card, rank:cards[i].rank}));
+          best = ev;
+        }
+      }
+      return;
+    }
+    for (let i=start;i<=n-(6-depth);i++){ idx[depth]=i; choose(i+1,depth+1); }
+  }
+  if (n>=6) choose(0,0);
+  return best;
+}
+// 相手手元の推定用：手元も自由読みとして評価
+function evalHandFree(hole, board, R){
+  return evalHand([], hole.concat(board), R);
+}
+// 勝率推定。unseen: 残りの山（相手手元と未公開共通カードの候補）
+function estimateEquity(myHole, boardShown, unseen, R, samples){
+  const needBoard = 5 - boardShown.length;
+  let score = 0;
+  for (let s=0;s<samples;s++){
+    const pool = unseen.slice();
+    const drawn = [];
+    for (let i=0;i<3+needBoard;i++){
+      const j = Math.floor(Math.random()*pool.length);
+      drawn.push(pool.splice(j,1)[0]);
+    }
+    const oppHole = drawn.slice(0,3);
+    const board = boardShown.concat(drawn.slice(3));
+    const mine = evalHand(myHole, board, R);
+    const opp = evalHandFree(oppHole, board, R);
+    const d = cmpEval(mine, opp);
+    score += d<0 ? 1 : d===0 ? 0.5 : 0;
+  }
+  return score/samples;
+}
+// === LOGIC END ===
+</script>
+<script>
+// === GAME ===
+const CHARACTERS = [
+  {id:'hayate', name:'はやて', desc:'感情に左右されない', emo:null},
+  {id:'genki',  name:'げんき', desc:'喜びが上がりやすい', emo:'joy'},
+  {id:'shizuku',name:'しずく', desc:'悲しみが上がりやすい', emo:'sad'},
+  {id:'hiyori', name:'ひより', desc:'恐れが上がりやすい', emo:'fear'},
+  {id:'kanta',  name:'かんた', desc:'怒りが上がりやすい', emo:'anger'},
+  {id:'tenya',  name:'てんや', desc:'驚きが上がりやすい', emo:'surprise'},
+];
+// COMの土台（全キャラ共通）。性格は感情への移行しやすさだけを変える
+const BASE = {call:0.0, raiseEq:0.72, betEq:0.58, bluff:0.03, spinEq:0.05};
+const EMO_KEYS = ['joy','sad','fear','anger','surprise'];
+const EMO_OPP = {joy:'sad', sad:'joy', fear:'anger', anger:'fear', surprise:null};
+function newEmo(){ return {joy:0,sad:0,fear:0,anger:0,surprise:0,lastRaised:null,surpriseHold:false,gain:null}; }
+function emoRaise(emo, key, n){
+  if (!emo || n<=0 || !comChar.emo && comChar.id==='hayate') return;
+  n = n * ((emo.gain && emo.gain[key]) || 1);
+  emo[key] = Math.min(3, emo[key] + n);
+  const opp = EMO_OPP[key];
+  if (opp) emo[opp] = Math.max(0, emo[opp] - n);
+  emo.lastRaised = key;
+  if (key==='surprise') emo.surpriseHold = true;
+}
+function emoDecay(emo){
+  const e = newEmo();
+  e.lastRaised = emo.lastRaised; e.gain = emo.gain;
+  for (const k of ['joy','sad','fear','anger']) e[k] = Math.max(0, emo[k]-1);
+  if (emo.surpriseHold){ e.surprise = emo.surprise; e.surpriseHold = false; }
+  return e;
+}
+function emoTotal(emo){ return EMO_KEYS.reduce((a,k)=>a+emo[k],0); }
+function mistakeRate(total){ return total<=2?0:total<=5?0.05:total<=8?0.10:0.15; }
+function emoTop(emo){
+  let best=null, bestV=0;
+  for (const k of EMO_KEYS) if (emo[k]>bestV){ bestV=emo[k]; best=k; }
+  if (!best) return null;
+  const tied = EMO_KEYS.filter(k=>emo[k]===bestV);
+  if (tied.length>1 && emo.lastRaised && tied.includes(emo.lastRaised)) return {key:emo.lastRaised, level:bestV};
+  return {key:best, level:bestV};
+}
+const EMO_SVG = {
+  neutral: '<svg viewBox="0 0 48 48" width="32" height="32" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#dcdcdc" stroke="#111" stroke-width="2"/><circle cx="18" cy="21" r="3" fill="#111"/><circle cx="30" cy="21" r="3" fill="#111"/><line x1="18" y1="31" x2="30" y2="31" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>',
+  joy: '<svg viewBox="0 0 48 48" width="32" height="32" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#ffd97a" stroke="#111" stroke-width="2"/><path d="M14 22 Q18 17 22 22" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/><path d="M26 22 Q30 17 34 22" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/><path d="M15 29 Q24 37 33 29" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>',
+  sad: '<svg viewBox="0 0 48 48" width="32" height="32" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#a8c8f0" stroke="#111" stroke-width="2"/><circle cx="18" cy="20" r="3" fill="#111"/><circle cx="30" cy="20" r="3" fill="#111"/><path d="M16 33 Q24 26 32 33" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/><path d="M33 24 q3.5 4.5 0 7 q-3.5 -2.5 0 -7" fill="#7fb2ff"/></svg>',
+  fear: '<svg viewBox="0 0 48 48" width="32" height="32" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#cdb4f5" stroke="#111" stroke-width="2"/><circle cx="18" cy="21" r="5" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="30" cy="21" r="5" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="18" cy="21" r="2.4" fill="#111"/><circle cx="30" cy="21" r="2.4" fill="#111"/><path d="M16 33 Q24 26 32 33" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>',
+  anger: '<svg viewBox="0 0 48 48" width="32" height="32" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#ffab9e" stroke="#111" stroke-width="2"/><line x1="13" y1="15" x2="22" y2="19" stroke="#111" stroke-width="2" stroke-linecap="round"/><line x1="35" y1="15" x2="26" y2="19" stroke="#111" stroke-width="2" stroke-linecap="round"/><circle cx="18" cy="23" r="3" fill="#111"/><circle cx="30" cy="23" r="3" fill="#111"/><path d="M16 34 Q24 28 32 34" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>',
+  surprise: '<svg viewBox="0 0 48 48" width="32" height="32" style="vertical-align:middle"><circle cx="24" cy="24" r="22" fill="#a5e0c0" stroke="#111" stroke-width="2"/><circle cx="18" cy="21" r="4.5" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="30" cy="21" r="4.5" fill="#fff" stroke="#111" stroke-width="2"/><circle cx="18" cy="21" r="2.2" fill="#111"/><circle cx="30" cy="21" r="2.2" fill="#111"/><ellipse cx="24" cy="32" rx="4" ry="5" fill="#111"/></svg>'
+};
+function emoIconHTML(){
+  const top = comEmo ? emoTop(comEmo) : null;
+  return top ? EMO_SVG[top.key] : EMO_SVG.neutral;
+}
+let comEmo = newEmo();
+function resetEmo(){
+  comEmo = newEmo();
+  const g = {joy:1,sad:1,fear:1,anger:1,surprise:1};
+  if (comChar.emo) g[comChar.emo] = 2;
+  comEmo.gain = g;
+}
+let G = null;
+let myCoins = 1000, comCoins = 1000, myName = 'あなた', comChar = CHARACTERS[0];
+let handNo = 0, firstActor = 0; // 0=自分, 1=COM
+try {
+  const c = localStorage.getItem('pairad_poker_coins');
+  if (c !== null) myCoins = Math.max(0, parseInt(c,10)||0);
+  myName = localStorage.getItem('pairad_name') || 'あなた';
+} catch(e){}
+function saveCoins(){ try{ localStorage.setItem('pairad_poker_coins', String(myCoins)); }catch(e){} }
+function logMsg(s){ if(G){ G.log.push(s); if(G.log.length>30) G.log.shift(); } }
+function potDelta(n){
+  const f = document.getElementById('potFrame');
+  if (!f || !f.appendChild) return;
+  const d = document.createElement('div');
+  d.className = 'potdelta'; d.textContent = '+'+n+'P';
+  f.appendChild(d);
+  setTimeout(()=>{ if (d.remove) d.remove(); }, 1150);
+}
+function unseenCards(){
+  const used = new Set([G.indicator.id, ...G.holeC.map(c=>c.id), ...G.board.slice(0,G.revealed).map(c=>c.id)]);
+  return G.deck.filter(c=>!used.has(c.id));
+}
+function unseenForCom(){
+  const used = new Set([G.indicator.id, ...G.holeC.map(c=>c.id), ...G.board.slice(0,G.revealed).map(c=>c.id)]);
+  return G.deck.filter(c=>!used.has(c.id));
+}
+function orientComHole(){
+  // 向きの組み合わせを全て試し、ペア・ストレートの芽と強さで選ぶ
+  const flex = G.holeC.filter(c=>isFlex(c.g));
+  let best = null, bestScore = -1e9;
+  for (let m=0;m<(1<<flex.length);m++){
+    flex.forEach((c,i)=>{ c.r = (m>>i & 1) ? GLYPH_ALT[c.g] : GLYPH_BASE[c.g]; });
+    const ranks = G.holeC.map(c=>c.r);
+    const counts = {}; ranks.forEach(r=>counts[r]=(counts[r]||0)+1);
+    let score = 0;
+    for (const r in counts) score += counts[r]===3 ? 30 : counts[r]===2 ? 12 : 0;
+    for (let s=0;s<10;s++){ let k=0; for (const r of ranks) if(((r-s)%10+10)%10<6) k++; score += k*k; }
+    score += ranks.reduce((a,r)=>a+strength(r,G.R),0)*0.1;
+    if (score>bestScore){ bestScore=score; best=flex.map(c=>c.r); }
+  }
+  flex.forEach((c,i)=>{ c.r = best[i]; });
+}
+function startHand(){
+  if (myCoins < ANTE){ openShop(true); return; }
+  if (comCoins < ANTE){ comCoins = 1000; logMsg(comChar.name+'は補充した（0円）'); }
+  handNo++;
+  const deck = shuffle(buildDeck());
+  const indicator = deck[0];
+  if (isFlex(indicator.g) && Math.random()<0.5) indicator.r = GLYPH_ALT[indicator.g];
+  const holeP = deck.slice(1,4), holeC = deck.slice(4,7), board = deck.slice(7,12);
+  for (const c of holeP.concat(holeC)) if (isFlex(c.g) && Math.random()<0.5) c.r = GLYPH_ALT[c.g];
+  myCoins -= ANTE; comCoins -= ANTE; saveCoins();
+  comEmo = emoDecay(comEmo);
+  G = { deck, indicator, R: indicator.r, holeP, holeC, board, revealed:0,
+        pot: ANTE*2, round:0, phase:'arrange', betToMatch:0, committed:[0,0],
+        acted:[false,false], raises:0, actor:firstActor, flips:[0,0],
+        flipMark:-1, log: G?G.log:[], bubble:'', result:'', showCom:false,
+        invested:[ANTE,ANTE], playerRaisesThisRound:0, lastComEq:null, strongNoted:false };
+  orientComHole();
+  logMsg('STANCARDは'+indicator.r+'。Ante各'+ANTE+'P');
+  setTimeout(()=>potDelta(ANTE*2), 50);
+  render();
+}
+function startRound(){
+  G.betToMatch = 0; G.committed = [0,0]; G.acted = [false,false]; G.raises = 0;
+  G.playerRaisesThisRound = 0;
+  G.actor = firstActor; G.phase = 'bet';
+  render();
+  maybeComAct();
+}
+function flipCost(who){ return ANTE * (G.flips[who]+1); }
+function applyFlip(who, card){
+  card.r = (card.r === GLYPH_BASE[card.g]) ? GLYPH_ALT[card.g] : GLYPH_BASE[card.g];
+  const cost = flipCost(who);
+  if (who===0){ myCoins -= cost; } else { comCoins -= cost; }
+  G.pot += cost; G.flips[who]++;
+  logMsg((who===0?myName:comChar.name)+'はSpinした（'+cost+'P）');
+  potDelta(cost);
+  saveCoins();
+}
+function doAction(who, type){
+  // type: check/call/bet/raise/fold
+  if (type==='fold'){
+    const winner = 1-who;
+    if (who===1){
+      // COMがレイズに降ろされた
+      if (G.betToMatch > G.committed[1]){
+        emoRaise(comEmo, 'fear', 1);
+        if (G.invested[1] >= 60) emoRaise(comEmo, 'anger', 1);
+      }
+    } else {
+      emoRaise(comEmo, 'joy', 1);
+      if (G.lastComEq !== null && G.lastComEq < 0.4) emoRaise(comEmo, 'joy', 1); // ブラフ成功
+    }
+    if (winner===0) myCoins += G.pot; else comCoins += G.pot;
+    logMsg((who===0?myName:comChar.name)+'はFold。'+(winner===0?myName:comChar.name)+'が'+G.pot+'Pを獲得');
+    G.result = (winner===0?'勝ち！ ':'負け… ')+G.pot+'P';
+    G.phase = 'done'; saveCoins(); render(); return;
+  }
+  let pay = 0;
+  if (type==='call') pay = G.betToMatch - G.committed[who];
+  if (type==='bet'){ pay = BET; G.betToMatch = BET; G.raises++; }
+  if (type==='raise'){ pay = (G.betToMatch + BET) - G.committed[who]; G.betToMatch += BET; G.raises++; }
+  if (who===0) myCoins -= pay; else comCoins -= pay;
+  G.committed[who] += pay; G.pot += pay; G.invested[who] += pay;
+  if (who===0 && (type==='bet' || type==='raise')){
+    G.playerRaisesThisRound++;
+    if (G.playerRaisesThisRound === 2) emoRaise(comEmo, 'anger', 1);
+  }
+  G.acted[who] = true;
+  if (type==='bet' || type==='raise') G.acted[1-who] = false;
+  const label = {check:'Check',call:'Call +'+pay+'P',bet:'Bet +'+pay+'P',raise:'Raise +'+pay+'P'}[type];
+  if (pay>0) potDelta(pay);
+  logMsg((who===0?myName:comChar.name)+'：'+label);
+  saveCoins();
+  if (G.acted[0] && G.acted[1]){ endRound(); return; }
+  G.actor = 1-who;
+  render();
+  maybeComAct();
+}
+function endRound(){
+  if (G.round===3){ showdown(); return; }
+  G.round++;
+  G.revealed = [0,3,4,5][G.round];
+  logMsg('共通カード公開（'+G.revealed+'枚）');
+  startRound();
+}
+function showdown(){
+  G.showCom = true; G.phase = 'done';
+  const mine = evalHand(G.holeP, G.board, G.R);
+  const opp = evalHand(G.holeC, G.board, G.R);
+  const d = cmpEval(mine, opp);
+  logMsg(myName+'：'+CAT_NAMES[mine.cat]+' ／ '+comChar.name+'：'+CAT_NAMES[opp.cat]);
+  if (opp.cat <= 1 && !G.strongNoted){ emoRaise(comEmo,'joy',2); emoRaise(comEmo,'surprise',1); G.strongNoted = true; }
+  if (d>0){ emoRaise(comEmo, 'joy', G.pot>=200?3:G.pot>=100?2:1); }
+  else if (d<0){
+    emoRaise(comEmo, 'sad', G.pot>=200?2:1);
+    if (G.pot>=200) emoRaise(comEmo, 'fear', 1);
+    if (mine.cat >= 11){ emoRaise(comEmo,'anger',2); emoRaise(comEmo,'surprise',1); }
+  }
+  if (d<0){ myCoins += G.pot; G.result = '勝ち！ '+G.pot+'P獲得'; }
+  else if (d>0){ comCoins += G.pot; G.result = '負け… '+G.pot+'P'; }
+  else { myCoins += Math.floor(G.pot/2); comCoins += G.pot - Math.floor(G.pot/2); G.result = '引き分け。ポットを山分け'; }
+  saveCoins(); render();
+  showResult(mine, opp, d);
+}
+function showResult(mine, opp, d){
+  $('resultTitle').textContent = d<0 ? '勝ち！ +'+G.pot+'P' : d>0 ? '負け… -'+G.pot+'P' : '引き分け';
+  const body = $('resultBody'); body.innerHTML = '';
+  const mkRow = (name, ev)=>{
+    const t = document.createElement('div');
+    t.style.cssText = 'text-align:center;font-weight:bold;margin-top:8px;';
+    t.textContent = name+'：'+CAT_NAMES[ev.cat];
+    body.appendChild(t);
+    const row = document.createElement('div');
+    row.className = 'resultcards';
+    for (const u of ev.used){
+      const c = {g:u.card.g, c:u.card.c, r:u.rank};
+      row.appendChild(cardEl(c));
+    }
+    body.appendChild(row);
+  };
+  mkRow(myName, mine);
+  mkRow(comChar.name, opp);
+  $('resultOverlay').classList.add('open');
+}
+function comDecide(){
+  const e = comEmo;
+  const toCall = G.betToMatch - G.committed[1];
+  const eq = estimateEquity(G.holeC, G.board.slice(0,G.revealed), unseenForCom(), G.R, 90);
+  G.lastComEq = eq;
+  const betEq = BASE.betEq - 0.04*e.joy + 0.04*e.sad;
+  const raiseEq = BASE.raiseEq - 0.04*e.joy + 0.05*e.fear - 0.05*e.anger;
+  const callMargin = BASE.call + 0.05*e.sad + 0.04*e.fear - 0.03*e.anger;
+  const bluffRate = e.sad>=2 ? 0 : BASE.bluff + 0.02*e.joy + 0.04*e.anger;
+  const spinThresh = BASE.spinEq - 0.02*e.joy - 0.02*e.anger + 0.02*e.sad + 0.01*e.fear;
+  let type;
+  const bluffing = Math.random() < bluffRate;
+  if (toCall===0){
+    type = (eq > betEq || bluffing) ? 'bet' : 'check';
+  } else {
+    const potOdds = toCall / (G.pot + toCall);
+    if ((eq > raiseEq || bluffing) && G.raises < RAISE_CAP) type = 'raise';
+    else if (eq > potOdds + callMargin) type = 'call';
+    else type = 'fold';
+  }
+  // 驚きと感情合計によるミス
+  const legal = toCall===0 ? ['check','bet'] : (G.raises<RAISE_CAP ? ['fold','call','raise'] : ['fold','call']);
+  if ((e.surprise>=2 && Math.random()<0.30) || Math.random() < mistakeRate(emoTotal(e))){
+    type = legal[Math.floor(Math.random()*legal.length)];
+  }
+  // Spin判断：チップを入れる場合のみ、最後の共通カード前まで
+  if ((type==='bet'||type==='call'||type==='raise') && G.round<3 && G.revealed>=3){
+    const shown = G.board.slice(0,G.revealed);
+    const cur = evalHand(G.holeC, shown, G.R);
+    let bestCard = null, bestGain = -Infinity;
+    for (const c of G.holeC){
+      if (!isFlex(c.g)) continue;
+      const orig = c.r;
+      c.r = (orig===GLYPH_BASE[c.g]) ? GLYPH_ALT[c.g] : GLYPH_BASE[c.g];
+      const ev = evalHand(G.holeC, shown, G.R);
+      const eq2 = estimateEquity(G.holeC, shown, unseenForCom(), G.R, 60);
+      c.r = orig;
+      const gain = (eq2 - eq) + (cmpEval(ev,cur)<0 ? 1 : 0); // 役改善は無条件
+      if (gain > bestGain){ bestGain = gain; bestCard = c; }
+    }
+    if (bestCard && bestGain >= spinThresh && comCoins >= flipCost(1)) applyFlip(1, bestCard);
+  }
+  G.bubble = {check:'Check',call:'Call',bet:'Bet!',raise:'Raise!',fold:'Fold…'}[type];
+  doAction(1, type);
+}
+function maybeComAct(){
+  if (G && G.phase==='bet' && G.actor===1){
+    setTimeout(()=>{ if (G && G.phase==='bet' && G.actor===1) comDecide(); }, 800);
+  }
+}
+function playerAction(type, withSpin){
+  if (!G || G.phase!=='bet' || G.actor!==0) return;
+  if (!withSpin) G.flipMark = -1;
+  const toCall = G.betToMatch - G.committed[0];
+  let pay = 0;
+  if (type==='call') pay = toCall;
+  if (type==='bet') pay = BET;
+  if (type==='raise') pay = toCall + BET;
+  const flipPay = (G.flipMark>=0 && (type==='bet'||type==='call'||type==='raise')) ? flipCost(0) : 0;
+  if (myCoins < pay + flipPay){ openShop(true); return; }
+  if (flipPay>0){ applyFlip(0, G.holeP[G.flipMark]); emoRaise(comEmo, 'surprise', 1); }
+  G.flipMark = -1;
+  doAction(0, type);
+}
+
+// === UI ===
+const $ = id => document.getElementById(id);
+const SUIT_HEX = ['#222222', '#c0392b'];
+function cardEl(card, opts){
+  opts = opts || {};
+  const d = document.createElement('div');
+  d.className = 'card ' + (card.c===0?'k':'r') + (opts.small?' small':'') + (opts.clickable?' clickable':'') + (opts.marked?' marked':'');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','-50 -70 100 140');
+  svg.classList.add('glyph');
+  const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+  if (GLYPH_BASE[card.g] !== card.r) g.setAttribute('transform','rotate(180)');
+  for (const dstr of GLYPHS[card.g]){
+    const p = document.createElementNS('http://www.w3.org/2000/svg','path');
+    p.setAttribute('d', dstr);
+    p.setAttribute('fill','none');
+    p.setAttribute('stroke', SUIT_HEX[card.c]);
+    p.setAttribute('stroke-width','6');
+    p.setAttribute('stroke-linecap','round');
+    g.appendChild(p);
+  }
+  svg.appendChild(g); d.appendChild(svg);
+  if (opts.free && isFlex(card.g)){
+    const s = document.createElement('span'); s.className='free'; s.textContent='⇄'; d.appendChild(s);
+  }
+  if (opts.onClick) d.onclick = opts.onClick;
+  return d;
+}
+function backEl(small){
+  const d = document.createElement('div');
+  d.className = 'card back' + (small?' small':'');
+  return d;
+}
+function render(){
+  $('comName').textContent = comChar.name;
+  $('myName').textContent = myName;
+  $('comCoins').textContent = comCoins + 'P';
+  $('myCoins').textContent = myCoins + 'P';
+  $('comBubble').textContent = G ? G.bubble : '';
+  $('comBubble').style.visibility = (G && G.bubble) ? 'visible' : 'hidden';
+  $('comEmo').innerHTML = emoIconHTML();
+  const cc = $('comCards'); cc.innerHTML='';
+  const bc = $('boardCards'); bc.innerHTML='';
+  const mc = $('myCards'); mc.innerHTML='';
+  if (G){
+    for (const c of G.holeC) cc.appendChild(G.showCom ? cardEl(c) : backEl());
+    for (let i=0;i<5;i++){
+      if (i<G.revealed) bc.appendChild(cardEl(G.board[i], {free:true}));
+      else bc.appendChild(backEl());
+    }
+    G.holeP.forEach((c,i)=>{
+      const clickable = isFlex(c.g) && (G.phase==='arrange' || (G.phase==='bet' && G.actor===0 && G.round<3));
+      mc.appendChild(cardEl(c, {clickable, marked: G.flipMark===i, onClick: clickable ? ()=>onHoleClick(i) : null}));
+    });
+    const sc = $('stanCard'); sc.innerHTML='';
+    sc.appendChild(cardEl(G.indicator, {small:true}));
+    $('potAmt').textContent = G.pot + 'P';
+    if (G.revealed>=3 && G.phase!=='arrange'){
+      const ev = evalHand(G.holeP, G.board.slice(0,G.revealed), G.R);
+      $('myHandName').textContent = CAT_NAMES[ev.cat];
+    } else if (G.phase==='arrange'){
+      $('myHandName').textContent = '手元の上下をタップで決めてね';
+    } else $('myHandName').textContent = '';
+    $('resultInfo').textContent = G.result || '';
+    $('log').innerHTML = G.log.slice(-8).map(s=>'<div>'+s+'</div>').join('');
+  }
+  renderActions();
+}
+function onHoleClick(i){
+  const c = G.holeP[i];
+  if (G.phase==='arrange'){
+    c.r = (c.r===GLYPH_BASE[c.g]) ? GLYPH_ALT[c.g] : GLYPH_BASE[c.g];
+    render();
+  } else if (G.phase==='bet' && G.actor===0 && G.round<3){
+    G.flipMark = (G.flipMark===i) ? -1 : i;
+    render();
+  }
+}
+function renderActions(){
+  const a = $('actions'); a.innerHTML='';
+  const mk = (label, cls, fn, disabled)=>{
+    const b = document.createElement('button');
+    b.textContent = label; if (cls) b.className = cls; b.disabled = !!disabled;
+    b.onclick = fn; a.appendChild(b);
+  };
+  if (!G){ mk('対戦相手を選ぶ','primary',()=>$('charOverlay').classList.add('open')); return; }
+  if (G.phase==='arrange'){
+    mk('この向きで開始','primary',()=>{ G.bubble=''; startRound(); });
+    return;
+  }
+  if (G.phase==='done'){
+    mk('次のハンド','primary',()=>{ firstActor = 1-firstActor; startHand(); });
+    mk('相手を変える','',()=>$('charOverlay').classList.add('open'));
+    return;
+  }
+  if (G.phase==='bet'){
+    if (G.actor===1){ mk(comChar.name+'の番…','',()=>{},true); return; }
+    const toCall = G.betToMatch - G.committed[0];
+    const spin = G.flipMark>=0 ? flipCost(0) : 0;
+    if (toCall===0){
+      mk('Check (+0P)','',()=>playerAction('check'));
+      mk('Bet (+'+BET+'P)','primary',()=>playerAction('bet'));
+      if (spin) mk('Bet & Spin (+'+(BET+spin)+'P)','warn',()=>playerAction('bet', true));
+    } else {
+      mk('Fold','',()=>playerAction('fold'));
+      mk('Call (+'+toCall+'P)','primary',()=>playerAction('call'));
+      if (spin) mk('Call & Spin (+'+(toCall+spin)+'P)','warn',()=>playerAction('call', true));
+      if (G.raises<RAISE_CAP){
+        mk('Raise (+'+(toCall+BET)+'P)','warn',()=>playerAction('raise'));
+        if (spin) mk('Raise & Spin (+'+(toCall+BET+spin)+'P)','warn',()=>playerAction('raise', true));
+      }
+    }
+  }
+}
+function openShop(need){
+  const list = $('shopList'); list.innerHTML='';
+  const items = [
+    {n:10, label:'10P', note:''},
+    {n:100, label:'100P', note:'お得！'},
+    {n:1000, label:'1000P', note:'一番人気！'},
+  ];
+  for (const it of items){
+    const b = document.createElement('button');
+    b.className='shopbtn';
+    b.textContent = it.label+' ／ 0円'+(it.note?'　'+it.note:'');
+    b.onclick = ()=>{
+      myCoins += it.n; saveCoins();
+      logMsg(it.label+'を購入しました');
+      $('shopOverlay').classList.remove('open');
+      render();
+    };
+    list.appendChild(b);
+  }
+  if (need){
+    const d = document.createElement('div');
+    d.style.cssText='text-align:center;font-size:13px;margin-bottom:6px;';
+    d.textContent = 'Pが足りないよ。補充してね。';
+    list.prepend(d);
+  }
+  const legal = document.createElement('div');
+  legal.style.cssText = 'text-align:center;margin-top:10px;font-size:12px;';
+  const la = document.createElement('a');
+  la.href = '#'; la.textContent = '特定商取引法に基づく表記';
+  la.onclick = (e)=>{ e.preventDefault(); $('legalOverlay').classList.add('open'); };
+  legal.appendChild(la);
+  list.appendChild(legal);
+  $('shopOverlay').classList.add('open');
+}
+$('logBtn').onclick = ()=>{
+  const l = $('log');
+  l.style.display = l.style.display==='none' ? '' : 'none';
+};
+$('resultClose').onclick = ()=>$('resultOverlay').classList.remove('open');
+$('resultNext').onclick = ()=>{
+  $('resultOverlay').classList.remove('open');
+  firstActor = 1-firstActor; startHand();
+};
+$('legalClose').onclick = ()=>$('legalOverlay').classList.remove('open');
+$('shopBtn').onclick = ()=>openShop(false);
+$('shopClose').onclick = ()=>$('shopOverlay').classList.remove('open');
+$('howtoBtn').onclick = ()=>$('howtoOverlay').classList.add('open');
+$('howtoClose').onclick = ()=>$('howtoOverlay').classList.remove('open');
+(function buildHowto(){
+  const body = $('howtoBody');
+  const glyphRow = (gs)=>{
+    const row = document.createElement('div');
+    row.className = 'resultcards';
+    for (const g of gs) row.appendChild(cardEl({g, c:0, r:GLYPH_BASE[g]}));
+    return row;
+  };
+  const html = document.createElement('div');
+  html.innerHTML =
+    '<b>使用カード</b><br>点対称の数字と、アンビグラム（回すと別の数字になる）の数字。' +
+    '<div id="howtoGlyphs1"></div><div id="howtoGlyphs2"></div>' +
+    'スートは黒・赤2色、各2枚。合計28枚。<br><br>' +
+    '<b>ルール</b><br>' +
+    '基準となる「STANCARD」が28枚から1枚提示される。STANCARDはそのハンドでは使われず、残り27枚で配る。' +
+    'STANCARDがゲーム中最強の数となる。<br>' +
+    '例）STANCARD=5 のとき　6&lt;7&lt;8&lt;9&lt;0&lt;1&lt;2&lt;3&lt;4&lt;5<br>' +
+    '例）STANCARD=0 のとき　1&lt;2&lt;3&lt;4&lt;5&lt;6&lt;7&lt;8&lt;9&lt;0<br><br>' +
+    'Ante（参加料）は10P。<br>' +
+    '手元には3枚のカードが配られる。Preflopの際に手元の上下を決定する。決定後の手元のカードは上下固定。' +
+    '共通カード5枚の向きは固定されず、各自が有利な方に読める。<br><br>' +
+    'Betは最大4回。Bet、Raiseは固定20P。Raiseは1ラウンド3回まで。<br><br>' +
+    '手元のカードは、Bet、Call、Raiseのタイミングで1枚だけ上下回転（Spin）が可能。' +
+    'ただしn回目のSpinにn×10Pの支払いが必要で、掛け金と合わせてポットに入る。' +
+    '最後の共通カードが開いた後は回せない。<br><br>' +
+    'Showdownは8枚から最良6枚。役の強さは次の表の通り。' +
+    '同じ役の場合はSTANCARDで決定された強弱で判定される。' +
+    '<div id="howtoCats"></div>' +
+    '<b>掛け金について</b><br>' +
+    '掛け金が無くなったらショップで補充できる。' +
+    '（<a href="#" id="howtoLegal">特定商取引法に基づく表記</a>）';
+  body.appendChild(html);
+  $('howtoGlyphs1').appendChild(glyphRow(['0','1','5','8']));
+  $('howtoGlyphs2').appendChild(glyphRow(['23','47','69']));
+  const table = document.createElement('table');
+  table.className = 'cats';
+  CAT_NAMES.forEach((name,i)=>{
+    const tr = document.createElement('tr');
+    const td1 = document.createElement('td'); td1.textContent = (i+1);
+    const td2 = document.createElement('td'); td2.textContent = name + (i===0 ? '（456789同色）' : '');
+    tr.appendChild(td1); tr.appendChild(td2);
+    table.appendChild(tr);
+  });
+  $('howtoCats').appendChild(table);
+  $('howtoLegal').onclick = (e)=>{ e.preventDefault(); $('legalOverlay').classList.add('open'); };
+})();
+// キャラ選択
+(function(){
+  const list = $('charList');
+  const all = CHARACTERS.concat([{id:'random', name:'ランダム', desc:'誰が来るかお楽しみ'}]);
+  for (const ch of all){
+    const b = document.createElement('button');
+    b.className='charbtn';
+    b.textContent = ch.name+'　'+ch.desc;
+    b.onclick = ()=>{
+      comChar = ch.id==='random' ? CHARACTERS[Math.floor(Math.random()*CHARACTERS.length)] : ch;
+      const nm = $('nameInput').value.trim();
+      myName = nm || 'あなた';
+      try{ localStorage.setItem('pairad_name', myName); }catch(e){}
+      $('charOverlay').classList.remove('open');
+      comCoins = 1000; handNo = 0; firstActor = Math.random()<0.5?0:1;
+      resetEmo();
+      G = null;
+      startHand();
+    };
+    list.appendChild(b);
+  }
+  $('nameInput').value = myName==='あなた' ? '' : myName;
+})();
+// 隠しリンク：STANCARDを1秒以内に3回タップで牌rad雀へ
+(function(){
+  const el = document.querySelector ? document.querySelector('.stancard') : null;
+  if (!el || !el.addEventListener) return;
+  let taps = [];
+  el.addEventListener('click', ()=>{
+    const now = Date.now();
+    taps = taps.filter(t=>now-t<1000);
+    taps.push(now);
+    if (taps.length>=3) location.href = 'index.html';
+  });
+})();
+render();
+$('charOverlay').classList.add('open');
+</script>
+</body>
+</html>

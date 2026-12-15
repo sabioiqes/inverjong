@@ -92,7 +92,7 @@
 </style>
 </head>
 <body>
-<div class="titlebar"><h1>牌rad雀 (β) v0.11.1</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
+<div class="titlebar"><h1>牌rad雀 (β) v0.12.0</h1><button id="settingsBtn" onclick="toggleSettings()">☰</button></div>
 <style id="themeStyle"></style><div id="settingsPanel" class="hidden"><div style="display:flex; gap:8px; margin-bottom:8px;"><button id="howtoBtn" onclick="toggleHowto()">遊び方</button><button id="themeBtn" onclick="toggleTheme()">テーマ</button><button id="soundBtn" onclick="toggleSound()">音量</button><button id="debugBtn" onclick="toggleDebug()">デバッグモード： OFF</button></div><div id="themeBox" class="hidden"><div id="themeUI" style="text-align:left; max-width:640px; margin:6px auto;"></div></div><div id="soundBox" class="hidden"><div id="soundUI" style="text-align:left; max-width:640px; margin:6px auto;"></div></div><div id="howtoBox" class="hidden"><div class="howto" style="font-size:13px; line-height:1.7; text-align:left; max-width:640px; margin:6px auto;">
     <h3 style="margin-top:2px;">遊び方（はじめての人向け）</h3>
     <p>上下に回すと別の数字に読める「アンビグラム数字」の牌で遊ぶ、2人対戦の麻雀風ゲームです。3つの組（順子か刻子）と雀頭1つ、合計11枚で和了です。</p>
@@ -1798,6 +1798,18 @@ loadTheme();
 applyTheme();
 loadSound();
 if (document.addEventListener) document.addEventListener('pointerdown', audioInit);
+// 隠しリンク：ドラ表示牌を1秒以内に3回タップでSPINKERへ
+(function(){
+  const el = document.getElementById('doraInd');
+  if (!el || !el.addEventListener) return;
+  let taps = [];
+  el.addEventListener('click', ()=>{
+    const now = Date.now();
+    taps = taps.filter(t=>now-t<1000);
+    taps.push(now);
+    if (taps.length>=3) location.href = 'poker.html';
+  });
+})();
 startHand();
 </script>
 </body>
